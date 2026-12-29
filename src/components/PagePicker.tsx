@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Canvas, Group, Path } from '@shopify/react-native-skia';
+import { Canvas, Group, Path } from 'react-native-skia';
 import { RailButton } from './RailButton';
 import { COLORS } from '../theme';
 import { PAGES, regionsFor, type ColoringPage } from '../coloring/pages';

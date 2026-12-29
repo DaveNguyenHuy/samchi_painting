@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
-import * as MediaLibrary from 'expo-media-library';
-import type { SkImage } from '@shopify/react-native-skia';
+import { Asset, MediaLibrary } from 'expo-media-library';
+import type { SkImage } from 'react-native-skia';
 
 const DIR_NAME = 'artwork';
 
@@ -62,8 +62,8 @@ export function formatArtworkDate(ms: number, style: 'short' | 'full' = 'full'):
 
 /** Also copy a saved file into the iPad's Photos app. */
 export async function exportToPhotos(uri: string): Promise<boolean> {
-  const perm = await MediaLibrary.requestPermissionsAsync();
+  const perm = await MediaLibrary.requestPermissions();
   if (!perm.granted) return false;
-  await MediaLibrary.saveToLibraryAsync(uri);
+  await Asset.create(uri);
   return true;
 }
