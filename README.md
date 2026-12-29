@@ -88,7 +88,7 @@ scripts/build-ipa.sh build .ipa production
 
 ## Ghi chú
 
-- Expo SDK 57 (RN 0.86, React 19.2). Luôn xem https://docs.expo.dev/versions/v57.0.0/ trước khi sửa.
+- Expo SDK 59 (RN 0.89, React 19.3). Luôn xem https://docs.expo.dev/versions/v59.0.0/ trước khi sửa.
 - `expo-doctor` còn báo trùng `react` – do `~/node_modules/react` (của `~/package.json`,
   không phải project này). `metro.config.js` đã neo resolution trong project nên không ảnh hưởng.
   Muốn hết cảnh báo thì dọn `~/node_modules` + `~/package.json`.

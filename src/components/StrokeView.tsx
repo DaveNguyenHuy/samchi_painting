@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { BlurMask, Group, Path, Skia, type SkPath } from '@shopify/react-native-skia';
+import { BlurMask, Group, Path, Skia, type SkPath } from 'react-native-skia';
 import {
   GLITTER_COLORS,
   LIGHT_COLORS,

@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from 'react';
-import { Group, Path, PathVerb } from '@shopify/react-native-skia';
+import { Group, Path, PathVerb } from 'react-native-skia';
 import type { Region } from '../coloring/pages';
 
 type Props = {

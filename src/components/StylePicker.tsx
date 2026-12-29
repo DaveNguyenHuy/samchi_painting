@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Canvas, Fill, Group } from '@shopify/react-native-skia';
+import { Canvas, Fill, Group } from 'react-native-skia';
 import { COLORS } from '../theme';
 import type { BrushEffect, Point, Stroke } from '../lib/stroke';
 import { StrokePath } from './StrokeView';

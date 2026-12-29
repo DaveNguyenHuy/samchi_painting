@@ -1,4 +1,4 @@
-import { Skia, type SkPath } from '@shopify/react-native-skia';
+import { Skia, type SkPath } from 'react-native-skia';
 
 /** All coloring pages are authored in this square coordinate space. */
 export const PAGE_SIZE = 1000;

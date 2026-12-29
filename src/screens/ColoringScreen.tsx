@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { rect } from '@shopify/react-native-skia';
+import { rect } from 'react-native-skia';
 import { RailButton } from '../components/RailButton';
 import { BrushSlider } from '../components/BrushSlider';
 import { VerticalPalette } from '../components/VerticalPalette';

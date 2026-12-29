@@ -1,4 +1,4 @@
-import { Group } from '@shopify/react-native-skia';
+import { Group } from 'react-native-skia';
 import type { Region } from '../coloring/pages';
 import { ColoringArtwork } from './ColoringArtwork';
 

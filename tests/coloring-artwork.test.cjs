@@ -13,7 +13,7 @@ const element = (type, props, key) => ({ type, props, key });
 const dependencies = {
   react: { Fragment: 'Fragment', useMemo: (build) => build() },
   'react/jsx-runtime': { jsx: element, jsxs: element },
-  '@shopify/react-native-skia': {
+  'react-native-skia': {
     Group: 'Group',
     Path: 'Path',
     PathVerb: { Move: 0, Line: 1, Close: 5 },

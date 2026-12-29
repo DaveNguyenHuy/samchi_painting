@@ -13,7 +13,7 @@ import {
   type SkImage,
   type SkRect,
   useCanvasRef,
-} from '@shopify/react-native-skia';
+} from 'react-native-skia';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useDrawing } from '../hooks/useDrawing';
 import type { BrushEffect, BrushKind, Stroke } from '../lib/stroke';
