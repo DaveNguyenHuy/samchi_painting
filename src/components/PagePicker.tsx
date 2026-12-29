@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Canvas, Group, Path } from '@shopify/react-native-skia';
+import { Canvas, Group } from '@shopify/react-native-skia';
+import { ColoringArtwork } from './ColoringArtwork';
 import { RailButton } from './RailButton';
 import { COLORS } from '../theme';
 import { PAGES, regionsFor, type ColoringPage } from '../coloring/pages';
@@ -15,21 +16,7 @@ function PageThumb({ page }: { page: ColoringPage }) {
   return (
     <Canvas style={{ width: THUMB, height: THUMB }}>
       <Group transform={[{ scale: s }]}>
-        {regions.map((r) =>
-          r.kind === 'ink' ? (
-            <Path key={r.id} path={r.path} color="#2B2B2B" />
-          ) : (
-            <Path
-              key={r.id}
-              path={r.path}
-              color="#2B2B2B"
-              style="stroke"
-              strokeWidth={r.kind === 'line' ? 13 : 11}
-              strokeJoin="round"
-              strokeCap="round"
-            />
-          ),
-        )}
+        <ColoringArtwork regions={regions} color="#2B2B2B" lineWidth={13} outlineWidth={11} />
       </Group>
     </Canvas>
   );

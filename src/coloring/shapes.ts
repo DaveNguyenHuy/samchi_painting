@@ -117,3 +117,90 @@ export function petalAt(
     `M ${cx} ${cy} Q ${cx + px} ${cy + py} ${tx} ${ty} Q ${cx - px} ${cy - py} ${cx} ${cy} Z`,
   );
 }
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/** Ellipse rotated by `deg` degrees. */
+export function oval(cx: number, cy: number, rx: number, ry: number, deg: number): SkPath {
+  const a = (deg * Math.PI) / 180;
+  const x1 = r1(cx + rx * Math.cos(a));
+  const y1 = r1(cy + rx * Math.sin(a));
+  const x2 = r1(cx - rx * Math.cos(a));
+  const y2 = r1(cy - rx * Math.sin(a));
+  return fromSvg(
+    `M ${x1} ${y1} A ${rx} ${ry} ${deg} 1 0 ${x2} ${y2} A ${rx} ${ry} ${deg} 1 0 ${x1} ${y1} Z`,
+  );
+}
+
+/** Puffy cloud with a flat bottom, `w` wide. */
+export function cloud(cx: number, cy: number, w: number): SkPath {
+  const x0 = cx - w / 2;
+  const x1 = cx + w / 2;
+  return fromSvg(
+    `M ${x0} ${cy} A ${w * 0.17} ${w * 0.17} 0 0 1 ${cx - w * 0.22} ${cy - w * 0.2} ` +
+      `A ${w * 0.22} ${w * 0.22} 0 0 1 ${cx + w * 0.16} ${cy - w * 0.24} ` +
+      `A ${w * 0.19} ${w * 0.19} 0 0 1 ${x1} ${cy} Z`,
+  );
+}
+
+/** A little "v" bird. */
+export const bird = (x: number, y: number, s: number) =>
+  fromSvg(`M ${x - s} ${y} Q ${x - s / 2} ${y - s * 0.7} ${x} ${y} Q ${x + s / 2} ${y - s * 0.7} ${x + s} ${y}`);
+
+/** Mirrors an SVG path (absolute M/L/C/Q/T/S/A/Z only) across the vertical line `x = cx`. */
+export function mirrorSvg(d: string, cx = 500): string {
+  return d.replace(/([MLCQTSAZ])([^MLCQTSAZ]*)/g, (_, cmd: string, args: string) => {
+    const n = args.trim().split(/[\s,]+/).filter(Boolean).map(Number);
+    const out = n.map((v, i) => {
+      if (cmd !== 'A') return i % 2 === 0 ? 2 * cx - v : v;
+      const k = i % 7;
+      if (k === 2) return -v;
+      if (k === 4) return 1 - v;
+      return k === 5 ? 2 * cx - v : v;
+    });
+    return `${cmd} ${out.join(' ')} `;
+  });
+}
+
+/** Closed fluffy outline: `n` round bumps around an ellipse (manes, wool, blossoms). */
+export function fluffy(cx: number, cy: number, rx: number, ry: number, n: number, rot = 0): SkPath {
+  const pt = (i: number) => {
+    const a = rot + (i * 2 * Math.PI) / n;
+    return [r1(cx + Math.cos(a) * rx), r1(cy + Math.sin(a) * ry)];
+  };
+  let d = `M ${pt(0).join(' ')}`;
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = pt(i);
+    const [x1, y1] = pt((i + 1) % n);
+    const r = r1(Math.hypot(x1 - x0, y1 - y0) * 0.56);
+    d += ` A ${r} ${r} 0 0 1 ${x1} ${y1}`;
+  }
+  return fromSvg(`${d} Z`);
+}
+
+/** Solid eye with a round highlight left blank. */
+export function shinyEye(cx: number, cy: number, rx: number, ry = rx * 1.2): SkPath {
+  const h = rx * 0.36;
+  const hx = cx + rx * 0.28;
+  const hy = cy - ry * 0.38;
+  return fromSvg(
+    `M ${cx - rx} ${cy} A ${rx} ${ry} 0 1 1 ${cx + rx} ${cy} A ${rx} ${ry} 0 1 1 ${cx - rx} ${cy} Z ` +
+      `M ${hx - h} ${hy} A ${h} ${h} 0 1 0 ${hx + h} ${hy} A ${h} ${h} 0 1 0 ${hx - h} ${hy} Z`,
+  );
+}
+
+/** Four-pointed twinkle. */
+export function sparkle(cx: number, cy: number, r: number): SkPath {
+  const k = r * 0.16;
+  return fromSvg(
+    `M ${cx} ${cy - r} Q ${cx + k} ${cy - k} ${cx + r} ${cy} Q ${cx + k} ${cy + k} ${cx} ${cy + r} ` +
+      `Q ${cx - k} ${cy + k} ${cx - r} ${cy} Q ${cx - k} ${cy - k} ${cx} ${cy - r} Z`,
+  );
+}
+
+/** Moves an SVG path drawn around 0,0 (absolute M/L/C/Q/T/S/Z only) to `x, y` at scale `s`. */
+export function place(d: string, x: number, y: number, s: number, flip = false): string {
+  let i = 0;
+  const src = flip ? mirrorSvg(d, 0) : d;
+  return src.replace(/-?\d+(\.\d+)?/g, (n) => String(r1((i++ % 2 === 0 ? x : y) + Number(n) * s)));
+}

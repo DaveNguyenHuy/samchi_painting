@@ -1,12 +1,15 @@
 import type { SkPath } from '@shopify/react-native-skia';
 import type { ColoringPage, Region } from './pages';
 import {
+  bird,
   circle,
+  cloud,
   dome,
   drop,
   ellipse,
   fromSvg,
   heart,
+  oval,
   petalAt,
   polygon,
   ring,
@@ -26,33 +29,6 @@ const L = (id: string, path: SkPath): Region => ({ id, path, kind: 'line', initi
 
 const { PI, cos, sin } = Math;
 const r1 = (n: number) => Math.round(n * 10) / 10;
-
-/** Ellipse rotated by `deg` degrees. */
-function oval(cx: number, cy: number, rx: number, ry: number, deg: number): SkPath {
-  const a = (deg * PI) / 180;
-  const x1 = r1(cx + rx * cos(a));
-  const y1 = r1(cy + rx * sin(a));
-  const x2 = r1(cx - rx * cos(a));
-  const y2 = r1(cy - rx * sin(a));
-  return fromSvg(
-    `M ${x1} ${y1} A ${rx} ${ry} ${deg} 1 0 ${x2} ${y2} A ${rx} ${ry} ${deg} 1 0 ${x1} ${y1} Z`,
-  );
-}
-
-/** Puffy cloud with a flat bottom, `w` wide. */
-function cloud(cx: number, cy: number, w: number): SkPath {
-  const x0 = cx - w / 2;
-  const x1 = cx + w / 2;
-  return fromSvg(
-    `M ${x0} ${cy} A ${w * 0.17} ${w * 0.17} 0 0 1 ${cx - w * 0.22} ${cy - w * 0.2} ` +
-      `A ${w * 0.22} ${w * 0.22} 0 0 1 ${cx + w * 0.16} ${cy - w * 0.24} ` +
-      `A ${w * 0.19} ${w * 0.19} 0 0 1 ${x1} ${cy} Z`,
-  );
-}
-
-/** A little "v" bird. */
-const bird = (x: number, y: number, s: number) =>
-  fromSvg(`M ${x - s} ${y} Q ${x - s / 2} ${y - s * 0.7} ${x} ${y} Q ${x + s / 2} ${y - s * 0.7} ${x + s} ${y}`);
 
 /** Icing band with drips along its bottom edge, rounded top corners of radius `r`. */
 function icing(x0: number, x1: number, top: number, y: number, depth: number, n: number, r: number): SkPath {
