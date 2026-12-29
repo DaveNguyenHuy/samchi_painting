@@ -27,7 +27,7 @@ function isClosed(region: Region): boolean {
 }
 
 export function ColoringArtwork({ regions, color, inkColor = color, lineWidth, outlineWidth }: Props) {
-  const occludes = useMemo(() => regions.map(isClosed), [regions]);
+  const occludes = useMemo(() => regions.map((r) => r.mask || isClosed(r)), [regions]);
 
   return (
     // Keep the knockout confined to the line art, not the paint underneath.
@@ -36,7 +36,10 @@ export function ColoringArtwork({ regions, color, inkColor = color, lineWidth, o
         <Fragment key={region.id}>
           {occludes[index] && <Path path={region.path} color="#000000" blendMode="dstOut" />}
           {region.kind === 'ink' ? (
-            <Path path={region.path} color={inkColor} />
+            <>
+              <Path path={region.path} color={inkColor} />
+              {region.shine && <Path path={region.shine} color="#FFFFFF" />}
+            </>
           ) : (
             <Path
               path={region.path}

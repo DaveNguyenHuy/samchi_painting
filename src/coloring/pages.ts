@@ -1,11 +1,11 @@
 import type { SkPath } from 'react-native-skia';
 import {
   bird,
-  bowl,
   circle,
   cloud,
   drop,
   ellipse,
+  eyeShine,
   fluffy,
   fromSvg,
   heart,
@@ -14,10 +14,10 @@ import {
   oval,
   petalAt,
   place,
+  plume,
   polygon,
   ring,
   roundRect,
-  shinyEye,
   sparkle,
   star,
 } from './shapes';
@@ -34,6 +34,10 @@ export type Region = {
   id: string;
   path: SkPath;
   kind: RegionKind;
+  /** white highlight painted over an `ink` shape, so paint never shows through it */
+  shine?: SkPath;
+  /** open outline that still hides what is behind it – a limb flowing into the body */
+  mask?: boolean;
   /** starting fill colour for `fill` regions ('#FFFFFF' = blank) */
   initial: string;
 };
@@ -74,6 +78,10 @@ const L = (id: string, path: SkPath): Region => ({ id, path, kind: 'line', initi
 const shape = (id: string, d: string): Region => F(id, fromSvg(d));
 const lines = (id: string, d: string): Region => L(id, fromSvg(d));
 
+/** Limb: hides what is behind it but leaves its open end unstroked, so it joins the body. */
+const limb = (id: string, d: string): Region => ({ ...shape(id, d), mask: true });
+const limbs = (id: string, d: string): Region[] => [limb(`${id}L`, d), limb(`${id}R`, mirrorSvg(d))];
+
 /** Left-hand part plus its mirror image across the middle of the page. */
 const both = (id: string, d: string): Region[] => [shape(`${id}L`, d), shape(`${id}R`, mirrorSvg(d))];
 const bothLines = (id: string, d: string): Region => lines(id, `${d} ${mirrorSvg(d)}`);
@@ -82,10 +90,16 @@ const twin = (id: string, x: number, make: (x: number) => SkPath): Region[] => [
   F(`${id}R`, make(1000 - x)),
 ];
 
+/** Solid eye with a white highlight. */
+const eye = (id: string, cx: number, cy: number, rx: number, ry = rx * 1.2): Region => ({
+  ...I(id, ellipse(cx, cy, rx, ry)),
+  shine: eyeShine(cx, cy, rx, ry),
+});
+
 /** Pair of shiny eyes, `gap` either side of `cx`. */
 const eyes = (cx: number, cy: number, gap: number, r: number): Region[] => [
-  I('eyeL', shinyEye(cx - gap, cy, r)),
-  I('eyeR', shinyEye(cx + gap, cy, r)),
+  eye('eyeL', cx - gap, cy, r),
+  eye('eyeR', cx + gap, cy, r),
 ];
 
 const smile = (cx: number, cy: number, w: number, id = 'smile'): Region =>
@@ -97,13 +111,30 @@ const snout = (cx: number, cy: number, s: number): Region[] => [
   lines('mouth', `M ${cx - s * 2} ${cy + s * 1.4} Q ${cx - s} ${cy + s * 2.7} ${cx} ${cy + s * 1.5} L ${cx} ${cy + s * 0.7} M ${cx} ${cy + s * 1.5} Q ${cx + s} ${cy + s * 2.7} ${cx + s * 2} ${cy + s * 1.4}`),
 ];
 
-/** Sitting animal body seen from the front; draw the head on top of it afterwards. */
-const sitting = (): Region[] => [
-  shape('body', 'M 390 540 C 310 640 290 880 400 900 L 600 900 C 710 880 690 640 610 540 Z'),
-  F('belly', ellipse(500, 750, 98, 118)),
-  ...both('arm', 'M 345 645 C 312 690 292 750 335 772 C 385 790 422 730 412 670 C 406 625 370 615 345 645 Z'),
-  ...twin('foot', 385, (x) => ellipse(x, 890, 78, 44)),
-  bothLines('toes', 'M 362 868 L 362 892 M 398 866 L 398 890'),
+/** Chubby sitting body seen from the front, soles forward; draw the head on top of it afterwards. */
+const sitting = (feet: 'paw' | 'hoof' | 'round' = 'paw'): Region[] => [
+  shape('body', 'M 400 530 C 330 590 285 700 300 800 C 315 885 410 905 500 905 C 590 905 685 885 700 800 C 715 700 670 590 600 530 Z'),
+  F('belly', ellipse(500, 742, 96, 116)),
+  ...limbs('arm', 'M 412 532 C 335 565 262 668 262 728 C 264 778 322 786 346 746 C 358 712 376 690 398 672'),
+  ...twin('foot', 352, (x) => oval(x, 850, 84, 74, x < 500 ? 25 : -25)),
+  ...(feet === 'hoof'
+    ? both('hoof', 'M 290 803 C 325 775 385 780 412 815 C 395 850 360 838 352 822 C 335 850 300 845 290 803 Z')
+    : twin('sole', 350, (x) => ellipse(x, feet === 'paw' ? 868 : 856, feet === 'paw' ? 38 : 50, feet === 'paw' ? 30 : 42))),
+  ...(feet === 'paw'
+    ? [
+        ...twin('toeA', 308, (x) => circle(x, 822, 13)),
+        ...twin('toeB', 345, (x) => circle(x, 806, 14)),
+        ...twin('toeC', 384, (x) => circle(x, 816, 13)),
+      ]
+    : []),
+];
+
+/** Two-lobed muzzle with nose and mouth. */
+const muzzle = (cx: number, cy: number, s: number): Region[] => [
+  shape('muzzle', place('M 0 -34 C -30 -62 -100 -48 -100 8 C -100 56 -38 66 0 38 C 38 66 100 56 100 8 C 100 -48 30 -62 0 -34 Z', cx, cy, s)),
+  lines('mouth', place('M 0 -10 L 0 38 Q -20 62 -46 50 M 0 38 Q 20 62 46 50', cx, cy, s)),
+  I('nose', fromSvg(place('M -34 -44 C -34 -62 34 -62 34 -44 C 34 -22 12 -8 0 -8 C -12 -8 -34 -22 -34 -44 Z', cx, cy, s))),
+  ...[-68, -52, 52, 68].map((dx, i) => I(`dot${i}`, circle(cx + dx * s, cy + (Math.abs(dx) > 60 ? 4 : 18) * s, 4 * s))),
 ];
 
 const arcBand = (cx: number, cy: number, ro: number, ri: number): SkPath =>
@@ -129,20 +160,32 @@ function sun(): Region[] {
 
 // ── 2. Flower ─────────────────────────────────────────────────────────────────
 function flower(): Region[] {
+  const ringOf = (p: string, n: number, len: number, w: number, rot: number): Region[] =>
+    Array.from({ length: n }, (_, i) => F(`${p}${i}`, plume(500, 345, rot + (i * 2 * Math.PI) / n, 90, len, w)));
   return [
-    L('stem', fromSvg('M 477 574 Q 480 690 470 844 M 523 574 Q 520 690 530 844')),
-    F('leafL', fromSvg('M 474 730 Q 350 729 290 626 Q 420 605 477 701 Z')),
-    F('leafR', fromSvg('M 525 765 Q 650 755 710 647 Q 585 627 523 735 Z')),
-    L('leafVeinL', fromSvg('M 327 643 Q 400 657 465 718')),
-    L('leafVeinR', fromSvg('M 673 664 Q 600 680 535 752')),
-    F('petals', fromSvg('M 500 210 C 435 109 335 164 358 260 C 247 224 202 328 302 377 C 204 433 254 533 359 494 C 338 596 439 638 500 545 C 561 638 662 596 641 494 C 746 533 796 433 698 377 C 798 328 753 224 642 260 C 665 164 565 109 500 210 Z')),
-    L('petalLines', fromSvg('M 500 210 L 500 277 M 358 260 L 429 306 M 302 377 L 400 377 M 359 494 L 429 448 M 500 545 L 500 477 M 641 494 L 571 448 M 698 377 L 600 377 M 642 260 L 571 306')),
-    F('center', circle(500, 377, 100)),
-    I('eyeL', ellipse(468, 365, 9, 13)),
-    I('eyeR', ellipse(532, 365, 9, 13)),
-    L('smile', fromSvg('M 470 405 Q 500 430 530 405')),
-    L('ground', fromSvg('M 210 860 Q 500 832 790 860')),
-    L('grass', fromSvg('M 300 852 Q 292 828 276 819 M 300 852 Q 304 830 317 819 M 700 852 Q 692 828 676 819 M 700 852 Q 704 830 717 819')),
+    shape('stem', 'M 480 560 C 470 650 480 700 484 780 L 516 780 C 520 700 530 650 520 560 Z'),
+    shape('leafL', 'M 482 755 C 400 760 300 720 265 610 C 370 600 470 650 482 755 Z'),
+    shape('leafR', 'M 518 735 C 600 740 700 700 735 590 C 630 580 530 630 518 735 Z'),
+    lines('leafVeins', 'M 482 755 Q 400 670 315 640 M 420 695 L 415 645 M 390 672 L 340 680 M 518 735 Q 600 650 685 620 M 580 675 L 585 625 M 610 652 L 660 660'),
+    ...ringOf('back', 10, 295, 66, Math.PI / 10),
+    ...ringOf('front', 10, 265, 58, 0),
+    lines('petalLines', Array.from({ length: 10 }, (_, i) => {
+      const a = (i * Math.PI) / 5;
+      return `M ${500 + Math.cos(a) * 165} ${345 + Math.sin(a) * 165} L ${500 + Math.cos(a) * 205} ${345 + Math.sin(a) * 205}`;
+    }).join(' ')),
+    F('centerRim', fluffy(500, 345, 122, 122, 18)),
+    F('center', circle(500, 345, 105)),
+    ...eyes(500, 335, 40, 17),
+    smile(500, 370, 24),
+    ...twin('cheek', 428, (x) => ellipse(x, 372, 15, 10)),
+    shape('pot', 'M 350 810 L 385 940 Q 500 960 615 940 L 650 810 Z'),
+    F('potRim', roundRect(325, 768, 350, 62, 22)),
+    F('potHeart', heart(500, 880, 32)),
+    ...twin('potDot', 425, (x) => circle(x, 880, 13)),
+    F('ladyBody', circle(700, 640, 27)),
+    I('ladyHead', circle(722, 622, 12)),
+    lines('ladyLine', 'M 681 659 L 718 624'),
+    ...twin('sparkle', 130, (x) => sparkle(x, 180, 42)),
   ];
 }
 
@@ -233,24 +276,25 @@ function car(): Region[] {
 // ── 7. Princess ───────────────────────────────────────────────────────────────
 function princess(): Region[] {
   return [
-    shape('hairBack', 'M 500 140 C 330 140 300 300 310 430 C 315 520 270 560 300 610 C 370 630 420 590 430 540 L 570 540 C 580 590 630 630 700 610 C 730 560 685 520 690 430 C 700 300 670 140 500 140 Z'),
-    ...both('arm', 'M 405 520 C 340 580 320 650 345 700 C 365 725 398 705 390 672 C 385 635 405 600 440 565 Z'),
-    shape('skirt', 'M 440 590 C 400 690 270 790 220 880 Q 360 940 500 920 Q 640 940 780 880 C 730 790 600 690 560 590 Z'),
-    bothLines('folds', 'M 470 602 C 455 700 420 770 395 840'),
-    lines('hem', 'M 252 838 Q 300 890 350 858 Q 400 905 450 868 Q 500 915 550 868 Q 600 905 650 858 Q 700 890 748 838'),
-    F('neck', roundRect(472, 450, 56, 70, 10)),
-    shape('bodice', 'M 440 500 Q 500 540 560 500 Q 572 550 560 600 L 440 600 Q 428 550 440 500 Z'),
-    ...twin('sleeve', 418, (x) => circle(x, 525, 42)),
-    F('belt', roundRect(430, 585, 140, 28, 14)),
-    F('beltGem', heart(500, 598, 20)),
-    F('head', ellipse(500, 345, 128, 132)),
-    shape('fringe', 'M 370 365 C 355 240 430 195 500 195 C 570 195 645 240 630 365 C 600 340 570 300 555 262 C 520 315 430 345 370 365 Z'),
-    shape('crown', 'M 412 215 L 395 110 L 455 158 L 500 85 L 545 158 L 605 110 L 588 215 Q 500 185 412 215 Z'),
-    F('jewel', circle(500, 165, 15)),
-    ...eyes(500, 372, 52, 17),
-    smile(500, 415, 28),
-    F('sparkleL', sparkle(170, 300, 42)),
-    F('sparkleR', sparkle(830, 300, 42)),
+    shape('hairBack', 'M 500 110 C 290 100 255 280 275 400 C 285 470 215 500 235 570 C 190 610 215 690 280 690 C 300 740 385 735 400 670 L 405 540 L 595 540 L 600 670 C 615 735 700 740 720 690 C 785 690 810 610 765 570 C 785 500 715 470 725 400 C 745 280 710 100 500 110 Z'),
+    bothLines('hairLines', 'M 300 430 C 310 500 260 530 280 590 M 340 490 C 350 560 310 610 335 670'),
+    ...limbs('arm', 'M 402 545 C 350 590 318 640 312 690 C 312 725 348 728 356 700 C 365 660 395 625 425 600'),
+    shape('skirt', 'M 432 598 C 380 670 190 720 130 885 Q 175 935 235 900 Q 300 950 365 912 Q 432 955 500 915 Q 568 955 635 912 Q 700 950 765 900 Q 825 935 870 885 C 810 720 620 670 568 598 Z'),
+    shape('panel', 'M 470 602 C 445 700 370 790 335 915 Q 350 920 365 912 Q 432 955 500 915 Q 568 955 635 912 Q 650 920 665 915 C 630 790 555 700 530 602 Z'),
+    lines('ruffles', 'M 427 730 Q 463 762 500 735 Q 537 762 573 730 M 378 812 Q 420 850 460 820 Q 500 855 540 820 Q 580 850 622 812'),
+    bothLines('swag', 'M 398 650 Q 320 760 215 760 M 160 830 Q 260 850 345 835'),
+    ...twin('swagBow', 262, (x) => heart(x, 800, 24)),
+    shape('neck', 'M 478 450 L 478 492 C 462 506 436 508 418 528 L 582 528 C 564 508 538 506 522 492 L 522 450 Z'),
+    shape('bodice', 'M 424 524 Q 465 500 500 532 Q 535 500 576 524 C 574 555 564 580 570 602 Q 500 622 430 602 C 436 580 426 555 424 524 Z'),
+    lines('laces', 'M 482 560 L 518 578 M 518 560 L 482 578'),
+    ...twin('sleeve', 408, (x) => fluffy(x, 535, 40, 34, 7)),
+    F('gem', drop(500, 508, 10, 15)),
+    ...girlHead(325, 1.22),
+    shape('crown', 'M 395 165 C 380 120 372 85 365 50 L 432 100 L 465 35 L 500 88 L 535 35 L 568 100 L 635 50 C 628 85 620 120 605 165 Q 500 125 395 165 Z'),
+    F('jewel', heart(500, 118, 20)),
+    ...twin('crownDot', 432, (x) => circle(x, 128, 10)),
+    ...twin('sparkle', 130, (x) => sparkle(x, 260, 45)),
+    ...twin('sparkleB', 180, (x) => sparkle(x, 130, 28)),
   ];
 }
 
@@ -346,16 +390,20 @@ function rabbit(): Region[] {
 function bear(): Region[] {
   return [
     ...sitting(),
-    ...twin('ear', 320, (x) => circle(x, 210, 78)),
-    ...twin('earIn', 320, (x) => circle(x, 210, 42)),
-    F('head', ellipse(500, 365, 235, 205)),
-    F('muzzle', ellipse(500, 440, 95, 75)),
-    ...eyes(500, 345, 98, 26),
-    ...snout(500, 415, 25),
-    F('heart', heart(500, 725, 90)),
-    ...twin('paw', 405, (x) => circle(x, 735, 38)),
-    ...both('bow', 'M 500 585 C 450 530 400 550 405 590 C 400 630 450 645 500 595 Z'),
-    F('bowKnot', circle(500, 590, 24)),
+    lines('seam', 'M 500 625 L 500 860'),
+    ...twin('ear', 318, (x) => circle(x, 205, 82)),
+    ...twin('earIn', 322, (x) => circle(x, 210, 47)),
+    shape('head', 'M 500 140 C 370 140 285 215 275 330 C 235 370 240 460 300 505 C 350 555 420 570 500 570 C 580 570 650 555 700 505 C 760 460 765 370 725 330 C 715 215 630 140 500 140 Z'),
+    lines('headSeam', 'M 500 142 L 500 262 M 488 175 L 512 175 M 488 205 L 512 205 M 488 235 L 512 235'),
+    ...eyes(500, 345, 105, 30),
+    ...muzzle(500, 445, 1.05),
+    ...twin('cheek', 328, (x) => ellipse(x, 445, 32, 21)),
+    shape('patch', 'M 580 178 L 655 205 L 632 272 L 558 246 Z'),
+    lines('patchStitch', 'M 602 178 L 597 196 M 632 188 L 626 206 M 654 226 L 638 221 M 560 222 L 576 228 M 590 266 L 595 250 M 616 276 L 621 260'),
+    ...both('bowTail', 'M 490 600 C 455 640 430 665 405 675 L 440 685 L 445 715 C 475 690 495 650 505 610 Z'),
+    ...both('bow', 'M 490 590 C 440 525 355 525 350 585 C 345 650 430 665 490 608 Z'),
+    bothLines('bowFold', 'M 480 598 Q 440 580 405 590'),
+    F('bowKnot', roundRect(470, 570, 60, 58, 24)),
   ];
 }
 
@@ -367,7 +415,7 @@ function duck(): Region[] {
     lines('feathers', 'M 440 640 Q 500 670 560 640 M 420 685 Q 470 710 520 685'),
     shape('bill', 'M 795 310 C 850 290 905 315 918 345 C 910 390 850 405 788 385 Q 778 345 795 310 Z'),
     lines('billLine', 'M 790 352 Q 850 362 915 346'),
-    I('eye', shinyEye(700, 300, 24)),
+    eye('eye', 700, 300, 24),
     lines('tuft', 'M 640 190 Q 630 140 590 130 M 660 190 Q 665 145 640 115'),
     lines('water', 'M 70 810 Q 125 780 180 810 T 290 810 T 400 810 T 510 810 T 620 810 T 730 810 T 840 810 T 930 805 M 200 880 Q 250 855 300 880 T 400 880 M 580 880 Q 630 855 680 880 T 780 880'),
     F('sunSmall', circle(210, 210, 75)),
@@ -377,47 +425,58 @@ function duck(): Region[] {
 
 // ── 15. Owl ───────────────────────────────────────────────────────────────────
 function owl(): Region[] {
+  const rows = [[3, 600], [4, 650], [3, 700], [2, 750]] as const;
   return [
-    shape('branch', 'M 90 830 C 300 800 700 860 910 815 L 915 865 C 700 910 300 850 88 885 Z'),
-    ...both('tuft', 'M 280 340 C 240 250 240 170 260 115 C 320 170 380 180 440 180 Z'),
-    shape('body', 'M 500 160 C 300 160 250 330 250 530 C 250 740 350 840 500 840 C 650 840 750 740 750 530 C 750 330 700 160 500 160 Z'),
-    F('belly', ellipse(500, 670, 155, 158)),
-    lines('feathers', 'M 410 620 Q 440 655 470 620 Q 500 655 530 620 Q 560 655 590 620 M 440 685 Q 470 720 500 685 Q 530 720 560 685 M 470 750 Q 500 785 530 750'),
-    ...both('wing', 'M 258 450 C 180 560 195 720 290 780 C 350 700 340 550 258 450 Z'),
-    ...twin('disc', 400, (x) => circle(x, 380, 108)),
-    ...twin('iris', 405, (x) => circle(x, 380, 68)),
-    ...eyes(500, 380, 92, 38),
-    shape('beak', 'M 465 445 Q 500 425 535 445 L 500 515 Z'),
-    ...twin('toeA', 415, (x) => ellipse(x, 838, 20, 32)),
-    ...twin('toeB', 452, (x) => ellipse(x, 842, 20, 32)),
-    shape('leafL', 'M 130 825 C 80 780 90 710 130 680 C 175 720 175 790 130 825 Z'),
-    shape('leafR', 'M 860 815 C 820 760 840 700 890 680 C 920 730 910 790 860 815 Z'),
-    F('moonStarL', star(140, 230, 42, 19)),
-    F('moonStarR', star(860, 230, 42, 19)),
+    shape('branch', 'M 70 815 C 250 790 420 830 560 818 C 700 806 820 780 930 800 L 925 848 C 820 835 720 862 580 872 C 420 884 250 845 75 868 Q 55 842 70 815 Z'),
+    lines('bark', 'M 130 838 Q 200 828 260 836 M 740 832 Q 800 818 860 824'),
+    shape('body', 'M 235 130 C 290 185 370 200 430 190 Q 500 180 570 190 C 630 200 710 185 765 130 C 790 210 785 280 765 340 C 815 520 790 820 500 830 C 210 820 185 520 235 340 C 215 280 210 210 235 130 Z'),
+    shape('belly', 'M 500 510 C 380 510 335 590 350 680 C 365 770 430 805 500 805 C 570 805 635 770 650 680 C 665 590 620 510 500 510 Z'),
+    lines('feathers', rows.flatMap(([n, y]) => Array.from({ length: n }, (_, i) => {
+      const x = 500 + (i - (n - 1) / 2) * 64;
+      return `M ${x - 26} ${y - 8} Q ${x} ${y + 40} ${x + 26} ${y - 8}`;
+    })).join(' ')),
+    ...both('wing', 'M 225 430 C 140 510 120 660 180 780 C 195 770 205 758 212 745 C 222 762 235 770 248 775 C 255 760 262 745 266 728 C 278 738 290 742 302 742 C 340 640 320 510 225 430 Z'),
+    bothLines('wingLines', 'M 180 610 Q 205 640 228 612 Q 254 642 282 612 M 176 680 Q 200 708 222 682 Q 250 710 282 682 M 200 545 Q 226 570 250 545 Q 268 562 288 550'),
+    shape('mask', 'M 500 300 C 470 215 285 205 270 355 C 262 470 400 525 500 455 C 600 525 738 470 730 355 C 715 205 530 215 500 300 Z'),
+    ...twin('iris', 390, (x) => circle(x, 355, 82)),
+    ...eyes(500, 355, 106, 50),
+    shape('beak', 'M 468 405 C 470 380 530 380 532 405 C 532 440 512 465 500 478 C 488 465 468 440 468 405 Z'),
+    lines('brow', 'M 440 215 Q 500 250 560 215 M 465 245 Q 500 265 535 245'),
+    ...[405, 440, 475].flatMap((v, i) => twin(`toe${i}`, v, (x) => ellipse(x, 826, 18, 30))),
+    shape('leafA', 'M 95 815 C 40 760 50 690 95 650 C 145 695 150 765 95 815 Z'),
+    shape('leafB', 'M 118 818 C 125 750 165 715 205 712 C 210 770 175 815 118 818 Z'),
+    shape('leafC', 'M 900 800 C 850 745 860 675 905 635 C 950 680 955 750 900 800 Z'),
+    lines('veins', 'M 95 815 L 95 700 M 118 818 L 180 740 M 900 800 L 904 688'),
   ];
 }
 
 // ── 16. Bee ───────────────────────────────────────────────────────────────────
 function bee(): Region[] {
   return [
-    shape('stinger', 'M 215 525 L 125 565 L 215 600 Z'),
-    shape('wingBack', 'M 510 400 C 490 270 560 130 650 165 C 730 210 660 340 570 410 Z'),
-    shape('wingFront', 'M 450 405 C 330 350 270 190 370 150 C 480 120 530 270 500 400 Z'),
-    F('body', ellipse(470, 560, 270, 190)),
-    lines('stripes', 'M 480 370 Q 420 560 480 750 M 400 377 Q 340 560 400 743 M 330 397 Q 270 560 330 723 M 265 438 Q 220 560 265 682'),
-    lines('antennae', 'M 660 390 Q 650 300 700 270 M 740 385 Q 760 300 815 290'),
-    I('antTipL', circle(708, 266, 15)),
-    I('antTipR', circle(824, 288, 15)),
-    F('head', circle(705, 530, 155)),
-    ...eyes(720, 515, 58, 21),
-    smile(720, 565, 34),
-    F('cheekL', ellipse(632, 575, 20, 13)),
-    F('cheekR', ellipse(808, 575, 20, 13)),
-    lines('trail', 'M 90 700 Q 60 760 110 790 M 140 805 Q 190 815 220 780'),
-    F('blossom', fluffy(800, 850, 48, 48, 6)),
-    F('blossomMid', circle(800, 850, 24)),
-    F('blossom2', fluffy(440, 880, 36, 36, 6)),
-    F('blossom2Mid', circle(440, 880, 18)),
+    shape('wingB', 'M 620 500 C 690 380 850 330 915 395 C 965 460 890 560 760 575 C 700 580 650 560 620 500 Z'),
+    shape('wingA', 'M 560 470 C 500 300 580 110 710 100 C 830 95 850 240 760 350 C 710 415 640 460 560 470 Z'),
+    lines('veins', 'M 585 435 Q 620 290 710 190 M 625 415 Q 690 340 770 260 M 680 505 Q 770 455 860 430'),
+    shape('stinger', 'M 790 770 L 880 850 L 830 720 Z'),
+    shape('body', 'M 440 480 C 560 400 720 470 800 600 C 850 690 860 780 810 800 C 720 830 540 800 450 700 C 400 640 390 530 440 480 Z'),
+    lines('stripes', 'M 598 447 C 560 540 520 640 478 728 M 662 472 C 640 580 600 690 552 772 M 742 528 C 730 630 700 730 655 803 M 795 592 C 795 680 775 750 738 812'),
+    lines('antennae', 'M 300 230 C 290 150 240 110 190 130 M 420 215 C 420 130 470 80 530 100'),
+    F('tipL', circle(180, 140, 26)),
+    F('tipR', circle(542, 108, 26)),
+    F('head', ellipse(365, 415, 225, 210)),
+    eye('eyeL', 275, 410, 34, 42),
+    eye('eyeR', 430, 410, 34, 42),
+    lines('brows', 'M 245 340 Q 270 322 295 334 M 410 334 Q 435 322 460 340'),
+    lines('smile', 'M 315 480 Q 352 530 392 480'),
+    F('cheekL', ellipse(215, 480, 32, 21)),
+    F('cheekR', ellipse(490, 480, 32, 21)),
+    limb('arm', 'M 455 625 C 415 640 360 665 340 690 C 325 720 360 740 385 725 C 420 705 460 695 490 690'),
+    shape('pot', 'M 130 730 C 70 790 85 910 160 930 L 310 930 C 385 910 400 790 340 730 Z'),
+    shape('honey', 'M 115 735 C 100 700 130 680 160 685 L 310 685 C 340 680 370 700 355 735 C 355 770 320 775 315 745 C 305 800 260 810 250 755 C 240 785 205 785 200 750 C 185 830 135 820 145 755 C 130 765 118 755 115 735 Z'),
+    F('potHeart', heart(238, 865, 34)),
+    F('flower', fluffy(660, 890, 46, 46, 6)),
+    F('flowerMid', circle(660, 890, 20)),
+    F('flowerB', fluffy(870, 180, 40, 40, 6)),
+    F('flowerBMid', circle(870, 180, 17)),
   ];
 }
 
@@ -445,8 +504,8 @@ function snail(): Region[] {
     lines('stalks', 'M 200 430 Q 190 330 155 290 M 275 420 Q 285 320 315 280'),
     F('eyeBallL', circle(150, 270, 34)),
     F('eyeBallR', circle(322, 262, 34)),
-    I('eyeL', shinyEye(150, 270, 17)),
-    I('eyeR', shinyEye(322, 262, 17)),
+    eye('eyeL', 150, 270, 17),
+    eye('eyeR', 322, 262, 17),
     shape('body', 'M 905 800 C 810 790 780 700 700 690 L 420 690 C 340 690 350 580 350 490 C 350 380 150 370 145 490 C 142 580 180 640 175 720 C 170 790 220 815 280 815 L 885 815 Q 920 812 905 800 Z'),
     F('shell', circle(590, 480, 245)),
     lines('spiral', 'M 835 480 A 205 205 0 0 1 425 480 A 165 165 0 0 1 755 480 A 130 130 0 0 1 495 480 A 90 90 0 0 1 675 480 A 50 50 0 0 1 575 480'),
@@ -466,7 +525,7 @@ function turtle(): Region[] {
     shape('plate', 'M 415 370 L 565 370 L 625 480 L 560 585 L 420 585 L 355 480 Z'),
     lines('plateLines', 'M 415 370 L 370 270 M 565 370 L 610 270 M 625 480 L 775 480 M 355 480 L 205 480 M 420 585 L 405 655 M 560 585 L 575 655'),
     shape('rim', 'M 165 610 Q 490 685 815 610 Q 850 655 815 685 Q 490 750 165 685 Q 130 655 165 610 Z'),
-    I('eye', shinyEye(868, 460, 20)),
+    eye('eye', 868, 460, 20),
     lines('smile', 'M 880 525 Q 915 530 930 505'),
     lines('ground', 'M 80 802 L 920 802'),
     bothLines('toes', 'M 300 798 L 300 775 M 340 798 L 340 775'),
@@ -484,7 +543,7 @@ function whale(): Region[] {
     lines('belly', 'M 84 610 C 230 700 440 640 590 787'),
     lines('grooves', 'M 150 672 Q 220 735 330 785 M 260 685 Q 340 725 425 782 M 380 680 Q 455 720 512 782'),
     shape('fin', 'M 420 600 C 440 700 530 760 610 730 C 620 650 560 590 470 570 Z'),
-    I('eye', shinyEye(265, 520, 26)),
+    eye('eye', 265, 520, 26),
     lines('smile', 'M 120 585 Q 175 625 230 595'),
     F('cheek', ellipse(320, 575, 26, 16)),
     shape('spout', 'M 375 285 C 385 220 340 215 320 245 C 280 235 290 170 340 170 C 345 110 435 110 440 170 C 490 170 500 235 460 245 C 440 215 395 220 405 285 Z'),
@@ -495,11 +554,12 @@ function whale(): Region[] {
 // ── 21. Star ──────────────────────────────────────────────────────────────────
 function starPage(): Region[] {
   return [
-    F('outer', star(500, 500, 390, 165, 5)),
-    F('inner', star(500, 500, 205, 90, 5)),
-    I('eyeL', circle(455, 470, 15)),
-    I('eyeR', circle(545, 470, 15)),
-    L('smile', fromSvg('M 450 520 Q 500 560 550 520')),
+    shape('star', 'M 500 100 C 545 100 570 160 610 260 Q 625 300 665 303 C 790 312 880 315 893 360 C 905 400 850 450 770 515 Q 735 545 745 588 C 780 715 800 790 765 818 C 730 845 670 805 560 735 Q 500 698 440 735 C 330 805 270 845 235 818 C 200 790 220 715 255 588 Q 265 545 230 515 C 150 450 95 400 107 360 C 120 315 210 312 335 303 Q 375 300 390 260 C 430 160 455 100 500 100 Z'),
+    ...eyes(500, 440, 95, 36),
+    smile(500, 505, 50),
+    ...twin('cheek', 335, (x) => ellipse(x, 515, 36, 24)),
+    ...twin('sparkle', 160, (x) => sparkle(x, 170, 52)),
+    ...twin('sparkleB', 100, (x) => sparkle(x, 620, 38)),
   ];
 }
 
@@ -656,7 +716,7 @@ function heartPage(): Region[] {
 function elephant(): Region[] {
   return [
     shape('tail', 'M 660 800 C 740 800 770 750 765 700 L 800 700 C 810 780 760 845 665 840 Z'),
-    ...sitting(),
+    ...sitting('round'),
     ...both('ear', 'M 340 260 C 230 120 60 170 65 350 C 70 520 210 600 340 480 Z'),
     ...both('earIn', 'M 310 300 C 230 200 125 240 130 350 C 135 460 230 510 310 440 Z'),
     shape('head', 'M 430 540 C 340 520 292 440 298 360 C 308 230 400 180 500 180 C 600 180 692 230 702 360 C 708 440 660 520 570 540 C 575 650 570 740 500 775 C 440 800 395 750 425 712 C 458 685 440 620 430 540 Z'),
@@ -670,26 +730,27 @@ function elephant(): Region[] {
 // ── 32. Lion ──────────────────────────────────────────────────────────────────
 function lion(): Region[] {
   return [
-    lines('tail', 'M 660 850 C 780 860 810 760 780 690 M 660 875 C 805 885 835 760 800 685'),
-    shape('tailTuft', 'M 770 700 C 730 640 760 580 790 560 C 830 590 860 640 815 700 Z'),
+    limb('tail', 'M 660 850 C 790 880 850 780 815 660 L 785 668 C 805 760 760 825 670 810'),
+    shape('tailTuft', 'M 780 690 C 725 650 725 580 770 545 C 770 575 780 585 790 590 C 785 555 800 525 830 505 C 830 540 840 560 850 575 C 885 620 870 680 825 690 Q 800 705 780 690 Z'),
     ...sitting(),
-    F('mane', fluffy(500, 370, 245, 235, 14)),
-    ...twin('ear', 350, (x) => circle(x, 225, 55)),
-    ...twin('earIn', 350, (x) => circle(x, 225, 28)),
-    F('head', ellipse(500, 380, 185, 170)),
-    F('muzzle', ellipse(500, 455, 85, 62)),
-    ...eyes(500, 360, 80, 24),
-    ...snout(500, 435, 22),
-    lines('forelock', 'M 470 215 Q 470 255 485 275 M 500 210 L 500 280 M 530 215 Q 530 255 515 275'),
-    ...twin('cheek', 375, (x) => ellipse(x, 435, 22, 15)),
+    ...Array.from({ length: 16 }, (_, i) => F(`maneA${i}`, plume(500, 345, ((i + 0.5) * Math.PI) / 8, 120, 318, 62))),
+    ...Array.from({ length: 16 }, (_, i) => F(`maneB${i}`, plume(500, 350, (i * Math.PI) / 8, 120, 272, 54))),
+    ...twin('ear', 335, (x) => circle(x, 205, 58)),
+    ...twin('earIn', 335, (x) => circle(x, 208, 32)),
+    shape('head', 'M 500 175 C 380 175 300 250 298 355 C 296 470 385 545 500 545 C 615 545 704 470 702 355 C 700 250 620 175 500 175 Z'),
+    shape('forelock', 'M 500 262 C 450 250 420 215 425 165 C 440 180 455 185 468 182 C 465 160 475 135 500 120 C 525 135 535 160 532 182 C 545 185 560 180 575 165 C 580 215 550 250 500 262 Z'),
+    ...eyes(500, 345, 92, 31),
+    lines('brows', 'M 378 290 Q 405 272 432 284 M 622 290 Q 595 272 568 284'),
+    ...muzzle(500, 445, 0.95),
+    ...twin('cheek', 352, (x) => ellipse(x, 425, 27, 18)),
   ];
 }
 
 // ── 33. Pig ───────────────────────────────────────────────────────────────────
 function pig(): Region[] {
   return [
-    lines('tail', 'M 655 800 C 720 830 760 790 730 760 C 700 740 690 790 730 800 C 770 805 790 770 800 740'),
-    ...sitting(),
+    lines('tail', 'M 690 800 C 760 830 810 790 780 760 C 750 740 740 790 780 800 C 820 805 840 770 850 740'),
+    ...sitting('hoof'),
     F('head', ellipse(500, 370, 235, 200)),
     ...both('ear', 'M 330 260 C 290 210 270 150 285 120 C 350 120 420 150 445 195 C 440 260 380 290 330 260 Z'),
     ...eyes(500, 350, 105, 27),
@@ -797,7 +858,7 @@ function cow(): Region[] {
   return [
     lines('tail', 'M 655 820 C 750 830 790 760 780 690'),
     shape('tailTuft', 'M 765 700 C 740 650 760 610 785 590 C 815 620 825 665 795 700 Z'),
-    ...sitting(),
+    ...sitting('hoof'),
     ...both('horn', 'M 385 215 C 320 200 300 140 320 95 C 350 130 400 140 440 185 Z'),
     ...both('ear', 'M 300 300 C 230 220 150 230 120 280 C 160 350 240 370 310 350 Z'),
     shape('head', 'M 500 175 C 360 175 280 240 285 350 C 290 420 310 470 340 500 L 660 500 C 690 470 710 420 715 350 C 720 240 640 175 500 175 Z'),
@@ -823,7 +884,7 @@ function pony(): Region[] {
     shape('body', 'M 270 540 C 280 440 400 430 500 440 C 560 440 580 380 575 290 C 580 190 680 150 760 190 C 800 220 820 280 870 320 C 920 360 900 430 840 435 C 790 440 750 420 725 440 C 710 520 730 600 690 680 L 690 880 L 600 880 L 595 710 C 530 730 440 730 375 710 L 365 880 L 275 880 L 280 690 C 265 640 262 600 270 540 Z'),
     lines('hooves', 'M 278 835 L 367 835 M 598 835 L 690 835'),
     shape('ear', 'M 655 195 C 640 140 655 100 680 80 C 715 110 725 150 715 190 Z'),
-    I('eye', shinyEye(755, 285, 22)),
+    eye('eye', 755, 285, 22),
     I('nostril', ellipse(858, 362, 8, 11)),
     lines('smile', 'M 800 400 Q 830 405 850 392'),
     F('cheek', ellipse(735, 350, 24, 16)),
@@ -889,7 +950,7 @@ function dolphin(): Region[] {
     shape('body', 'M 185 770 C 190 480 330 260 560 240 C 680 230 760 280 800 340 C 850 350 910 370 930 400 C 925 435 860 445 800 435 C 740 520 560 520 440 570 C 340 620 290 700 255 790 Z'),
     lines('belly', 'M 800 435 C 700 420 520 430 410 510 C 330 570 280 660 240 750'),
     shape('fin', 'M 540 480 C 540 580 500 650 430 680 C 410 600 430 530 480 480 Z'),
-    I('eye', shinyEye(715, 340, 22)),
+    eye('eye', 715, 340, 22),
     lines('smile', 'M 800 390 Q 850 405 925 400 M 800 390 Q 780 385 770 370'),
     lines('waves', 'M 380 830 Q 435 800 490 830 T 600 830 T 710 830 T 820 830 T 930 830 M 460 900 Q 510 875 560 900 T 660 900 T 760 900'),
     F('dropA', drop(640, 700, 24, 36)),
@@ -910,7 +971,7 @@ function dino(): Region[] {
     ...twin('legFar', 390, (x) => roundRect(x - 45, 660, 90, 190, 30)),
     shape('body', 'M 60 760 C 130 740 170 680 200 600 C 240 480 340 410 480 400 C 600 400 650 370 660 290 C 660 180 740 120 830 140 C 920 160 950 230 935 290 C 920 350 850 365 800 360 C 780 500 780 620 720 700 L 720 870 L 610 870 L 605 750 C 540 770 440 770 390 750 L 385 870 L 270 870 L 275 745 C 200 780 120 800 60 760 Z'),
     lines('belly', 'M 725 360 C 720 500 700 620 610 690 C 520 730 400 720 330 690'),
-    I('eye', shinyEye(820, 225, 23)),
+    eye('eye', 820, 225, 23),
     I('nostril', circle(910, 235, 7)),
     lines('smile', 'M 830 305 Q 885 315 920 280'),
     F('cheek', ellipse(785, 290, 23, 15)),
@@ -1049,7 +1110,7 @@ function airplane(): Region[] {
     ...[400, 480, 560, 640].map((x, i) => F(`win${i}`, circle(x, 470, 28))),
     shape('wing', 'M 460 560 L 330 780 Q 320 810 355 810 L 420 805 Q 440 800 455 780 L 640 560 Z'),
     F('engine', roundRect(480, 640, 150, 70, 34)),
-    I('eye', shinyEye(850, 515, 15)),
+    eye('eye', 850, 515, 15),
     lines('smile', 'M 850 575 Q 880 575 900 555'),
   ];
 }
@@ -1109,27 +1170,22 @@ function bicycle(): Region[] {
 // ── 53. Kite ──────────────────────────────────────────────────────────────────
 function kite(): Region[] {
   return [
-    shape('tl', 'M 480 90 L 250 330 L 480 330 Z'),
-    shape('tr', 'M 480 90 L 710 330 L 480 330 Z'),
-    shape('bl', 'M 250 330 L 480 690 L 480 330 Z'),
-    shape('br', 'M 710 330 L 480 690 L 480 330 Z'),
-    F('face', circle(480, 330, 100)),
-    ...eyes(480, 318, 38, 15),
-    smile(480, 352, 24),
     lines('string', 'M 480 690 C 560 750 420 800 500 850 C 580 890 700 860 760 930'),
-    ...([[510, 745, 20], [470, 810, -30], [580, 872, 5]] as const).flatMap(([x, y, d], i) => {
-      const a = (d * Math.PI) / 180;
-      return [
-        F(`bowL${i}`, petalAt(x, y, a + Math.PI, 65, 48)),
-        F(`bowR${i}`, petalAt(x, y, a, 65, 48)),
-        F(`knot${i}`, circle(x, y, 12)),
-      ];
-    }),
-    F('cloudA', cloud(160, 200, 190)),
-    F('cloudB', cloud(840, 560, 200)),
-    F('cloudC', cloud(190, 720, 200)),
-    L('birdA', bird(800, 200, 40)),
-    L('birdB', bird(880, 270, 28)),
+    shape('tl', 'M 480 90 L 230 340 L 480 340 Z'),
+    shape('tr', 'M 480 90 L 730 340 L 480 340 Z'),
+    shape('bl', 'M 230 340 L 480 700 L 480 340 Z'),
+    shape('br', 'M 730 340 L 480 700 L 480 340 Z'),
+    F('face', circle(480, 345, 115)),
+    ...eyes(480, 332, 44, 18),
+    smile(480, 372, 28),
+    ...([[500, 765], [480, 835], [620, 882]] as const).flatMap(([x, y], i) => [
+      shape(`bowL${i}`, `M ${x} ${y} L ${x - 58} ${y - 32} L ${x - 58} ${y + 32} Z`),
+      shape(`bowR${i}`, `M ${x} ${y} L ${x + 58} ${y - 32} L ${x + 58} ${y + 32} Z`),
+    ]),
+    F('cloudA', cloud(150, 190, 200)),
+    F('cloudB', cloud(850, 580, 210)),
+    F('cloudC', cloud(190, 730, 210)),
+    L('birdA', bird(820, 200, 42)),
   ];
 }
 
@@ -1281,7 +1337,7 @@ function fox(): Region[] {
 // ── 62. Deer ──────────────────────────────────────────────────────────────────
 function deer(): Region[] {
   return [
-    ...sitting(),
+    ...sitting('hoof'),
     ...both('antler', 'M 425 210 C 400 150 340 150 300 100 C 290 80 310 65 325 85 C 340 105 360 112 375 118 C 365 90 365 65 375 50 C 390 40 400 55 398 70 C 400 110 420 130 440 160 L 460 200 Z'),
     ...both('ear', 'M 320 290 C 240 210 160 220 130 260 C 170 340 250 370 325 350 Z'),
     ...both('earIn', 'M 300 300 C 250 250 205 245 175 268 C 210 315 260 335 305 330 Z'),
@@ -1292,47 +1348,52 @@ function deer(): Region[] {
     F('spotA', ellipse(500, 235, 16, 20)),
     ...twin('spotB', 450, (x) => ellipse(x, 260, 13, 17)),
     ...twin('cheek', 370, (x) => ellipse(x, 420, 24, 16)),
-    ...twin('bodySpotA', 352, (x) => circle(x, 805, 15)),
   ];
 }
 
 // ── 63. Koala ─────────────────────────────────────────────────────────────────
 function koala(): Region[] {
   return [
-    F('trunk', roundRect(690, 60, 130, 880, 10)),
-    lines('bark', 'M 725 130 L 725 220 M 785 250 L 785 330 M 730 480 L 730 560 M 780 860 L 780 920'),
-    shape('branch', 'M 815 220 C 860 210 890 180 910 150 L 940 175 C 910 220 870 260 815 270 Z'),
-    shape('leafA', 'M 915 160 C 870 110 880 60 910 40 C 950 80 950 120 915 160 Z'),
-    ...sitting(),
-    ...twin('ear', 250, (x) => fluffy(x, 270, 100, 100, 9)),
-    ...twin('earIn', 255, (x) => circle(x, 275, 58)),
-    F('head', ellipse(500, 375, 230, 200)),
-    ...eyes(500, 355, 110, 27),
-    shape('nose', 'M 500 340 C 455 340 445 400 450 445 C 455 480 545 480 550 445 C 555 400 545 340 500 340 Z'),
-    smile(500, 498, 38),
-    ...twin('cheek', 345, (x) => ellipse(x, 440, 28, 19)),
-    shape('sprig', 'M 395 720 C 440 640 540 640 600 690 C 550 760 460 770 395 720 Z'),
-    lines('sprigVein', 'M 395 720 Q 490 690 575 692'),
-    F('paw', circle(400, 725, 36)),
+    shape('leafA', 'M 735 210 C 760 110 850 70 930 90 C 910 180 830 230 735 210 Z'),
+    shape('leafB', 'M 735 255 C 820 220 910 250 945 320 C 860 360 770 330 735 255 Z'),
+    lines('leafVeins', 'M 735 210 Q 820 170 890 118 M 735 255 Q 820 285 900 310'),
+    shape('body', 'M 330 500 C 235 590 220 770 290 850 C 370 915 560 910 640 840 L 640 520 Z'),
+    shape('trunk', 'M 640 40 C 650 300 625 600 600 960 L 775 960 C 750 600 755 300 765 40 Z'),
+    lines('bark', 'M 690 100 Q 696 160 690 215 M 725 400 Q 730 460 724 520 M 665 480 Q 668 520 662 555 M 700 890 Q 704 920 700 945 M 725 60 L 725 90'),
+    limb('leg', 'M 430 760 C 520 715 690 720 755 770 C 800 810 765 868 705 855 C 640 838 580 893 490 899'),
+    lines('legClaws', 'M 762 790 L 738 797 M 764 818 L 738 818 M 748 844 L 728 834'),
+    limb('arm', 'M 460 590 C 560 560 690 575 750 620 C 790 660 755 710 700 695 C 630 675 550 690 470 710'),
+    lines('armClaws', 'M 760 640 L 736 647 M 760 667 L 734 666 M 742 690 L 724 678'),
+    ...([[205, 255], [650, 255]] as const).flatMap(([x, y], i) => [
+      F(`ear${i}`, fluffy(x, y, 98, 98, 10, 0.2)),
+      F(`earIn${i}`, fluffy(x, y + 5, 56, 56, 9)),
+    ]),
+    shape('head', 'M 428 155 C 300 155 218 235 208 345 C 180 400 200 480 265 510 C 320 550 375 560 428 560 C 480 560 535 550 590 510 C 655 480 675 400 648 345 C 638 235 555 155 428 155 Z'),
+    ...eyes(428, 355, 120, 32),
+    shape('nose', 'M 428 335 C 380 335 366 395 372 440 C 380 485 476 485 484 440 C 490 395 476 335 428 335 Z'),
+    lines('noseShine', 'M 400 385 Q 402 362 420 358'),
+    smile(428, 500, 36),
+    F('cheekL', ellipse(262, 435, 32, 21)),
+    F('cheekR', ellipse(594, 435, 32, 21)),
+    lines('tuft', 'M 428 155 Q 410 120 380 118 M 428 155 Q 428 110 440 95 M 428 155 Q 450 125 478 125'),
   ];
 }
 
 // ── 64. Hedgehog ──────────────────────────────────────────────────────────────
 function hedgehog(): Region[] {
   return [
-    F('spines', star(450, 505, 315, 245, 20)),
-    ...[300, 420, 560].map((x, i) => F(`foot${i}`, ellipse(x, 815, 58, 34))),
-    shape('body', 'M 640 330 C 560 330 520 420 530 520 C 480 640 330 640 260 700 C 280 780 380 815 500 815 L 620 815 C 760 800 800 730 810 660 C 850 640 910 640 920 610 C 920 580 860 560 830 500 C 800 400 740 330 640 330 Z'),
-    F('ear', circle(610, 390, 48)),
-    F('earIn', circle(610, 392, 25)),
-    I('eye', shinyEye(735, 510, 26)),
-    I('nose', circle(912, 604, 25)),
-    lines('smile', 'M 765 645 Q 810 680 855 635'),
-    F('cheek', ellipse(690, 600, 28, 19)),
-    lines('spineLines', 'M 250 420 L 220 385 M 330 370 L 312 325 M 420 350 L 415 305 M 210 520 L 165 505 M 330 480 L 300 450 M 420 440 L 405 400 M 290 580 L 250 565 M 400 550 L 370 520 M 215 620 L 175 625'),
-    F('apple', circle(400, 180, 52)),
-    lines('appleStem', 'M 400 135 Q 405 100 435 92'),
-    lines('ground', 'M 80 850 L 930 850'),
+    F('spinesA', star(500, 490, 410, 320, 21)),
+    F('spinesB', star(500, 495, 350, 275, 20, -Math.PI / 2 + 0.16)),
+    ...twin('foot', 400, (x) => ellipse(x, 865, 82, 42)),
+    shape('body', 'M 500 350 C 440 270 270 300 265 470 C 225 640 300 860 500 860 C 700 860 775 640 735 470 C 730 300 560 270 500 350 Z'),
+    ...twin('ear', 300, (x) => circle(x, 320, 48)),
+    ...eyes(500, 500, 105, 32),
+    I('nose', ellipse(500, 560, 32, 25)),
+    lines('mouth', 'M 500 585 L 500 605 M 455 602 Q 478 632 500 605 Q 522 632 545 602'),
+    ...twin('cheek', 335, (x) => ellipse(x, 580, 34, 23)),
+    F('apple', circle(500, 740, 66)),
+    lines('appleStem', 'M 500 680 Q 502 655 520 645'),
+    ...twin('paw', 428, (x) => oval(x, 745, 42, 28, x < 500 ? 20 : -20)),
   ];
 }
 
@@ -1424,7 +1485,7 @@ function flamingo(): Region[] {
     shape('body', 'M 350 560 C 350 460 330 400 380 330 C 420 270 400 220 370 200 C 330 180 300 200 290 240 L 240 250 C 220 170 290 110 370 120 C 480 130 500 240 460 330 C 440 380 430 420 440 440 C 560 380 740 420 850 540 C 790 540 780 560 770 590 C 720 690 600 720 510 710 C 410 700 350 640 350 560 Z'),
     shape('beak', 'M 294 185 C 220 190 180 250 195 330 C 230 330 260 290 290 250 Q 305 220 294 185 Z'),
     lines('beakTip', 'M 188 275 Q 225 270 262 285'),
-    I('eye', shinyEye(350, 175, 15)),
+    eye('eye', 350, 175, 15),
     shape('wing', 'M 440 540 C 520 450 680 470 760 560 C 710 570 710 590 670 600 C 640 640 600 620 570 645 C 500 660 440 620 440 540 Z'),
     lines('feathers', 'M 520 560 Q 580 590 640 560 M 510 605 Q 550 625 590 605'),
     lines('water', 'M 70 910 Q 125 880 180 910 T 290 910 T 400 910 M 590 910 Q 645 880 700 910 T 810 910 T 920 910'),
@@ -1438,7 +1499,7 @@ function swan(): Region[] {
   return [
     shape('body', 'M 330 270 C 330 180 260 130 190 150 C 130 165 110 215 130 260 C 160 300 215 280 240 280 C 270 340 190 420 170 530 C 150 700 260 800 450 800 L 640 800 C 820 790 920 640 900 440 C 810 510 700 540 560 510 C 460 490 390 500 330 530 C 270 540 330 400 330 270 Z'),
     shape('beak', 'M 128 200 C 90 215 60 245 50 280 C 90 290 130 280 158 262 Q 135 235 128 200 Z'),
-    I('eye', shinyEye(200, 205, 16)),
+    eye('eye', 200, 205, 16),
     shape('wing', 'M 340 620 C 400 530 560 540 830 510 C 800 560 790 580 750 590 C 740 640 700 660 660 655 C 640 700 590 710 550 695 C 470 740 350 710 340 620 Z'),
     lines('feathers', 'M 750 590 Q 670 600 610 585 M 660 655 Q 590 655 540 635 M 550 695 Q 490 690 450 665'),
     shape('crown', 'M 200 142 L 175 75 L 215 100 L 240 55 L 262 102 L 305 85 L 285 160 Q 240 130 200 142 Z'),
@@ -1451,31 +1512,35 @@ function swan(): Region[] {
 
 // ── 71. Peacock ───────────────────────────────────────────────────────────────
 function peacock(): Region[] {
-  const feathers = (n: number, r: number, wide: number, p: string): Region[] =>
-    Array.from({ length: n }, (_, i) => {
-      const a = Math.PI + (Math.PI * (i + 0.5)) / n;
-      const x = 500 + Math.cos(a) * r;
-      const y = 620 + Math.sin(a) * r;
-      const deg = (a * 180) / Math.PI;
+  const fan = (p: string, n: number, len: number, w: number, a0: number, a1: number): Region[] => {
+    // outermost feathers first so the fan stacks up towards the middle
+    const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => Math.abs(b - (n - 1) / 2) - Math.abs(a - (n - 1) / 2));
+    return order.flatMap((i) => {
+      const a = ((a0 + ((a1 - a0) * i) / (n - 1)) * Math.PI) / 180;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const e = len - w * 1.25;
       return [
-        F(`${p}${i}`, oval(500 + Math.cos(a) * r * 0.62, 620 + Math.sin(a) * r * 0.62, r * 0.6, wide, deg)),
-        F(`${p}Eye${i}`, oval(x, y, wide * 0.62, wide * 0.5, deg)),
-        F(`${p}Dot${i}`, circle(x, y, wide * 0.24)),
+        F(`${p}${i}`, plume(500, 640, a, 60, len, w)),
+        F(`${p}Eye${i}`, plume(500, 640, a, e - w * 1.1, e + w * 0.85, w * 0.62)),
+        F(`${p}Dot${i}`, circle(500 + c * (e + w * 0.2), 640 + s * (e + w * 0.2), w * 0.3)),
       ];
-    }).flat();
+    });
+  };
   return [
-    ...feathers(9, 390, 72, 'big'),
-    ...feathers(7, 260, 58, 'small'),
-    lines('legs', 'M 465 850 L 465 920 L 435 940 M 465 920 L 485 942 M 535 850 L 535 920 L 515 942 M 535 920 L 565 940'),
-    ...both('wing', 'M 420 640 C 350 680 350 780 400 810 C 440 780 450 720 445 670 Z'),
-    shape('body', 'M 500 360 C 440 360 415 410 425 460 C 440 530 390 600 385 700 C 385 800 430 860 500 860 C 570 860 615 800 615 700 C 610 600 560 530 575 460 C 585 410 560 360 500 360 Z'),
-    lines('chest', 'M 440 660 Q 470 695 500 660 Q 530 695 560 660 M 440 725 Q 470 760 500 725 Q 530 760 560 725 M 470 790 Q 500 822 530 790'),
-    lines('crest', 'M 500 360 L 500 290 M 480 365 L 455 300 M 520 365 L 545 300'),
-    F('crestA', circle(500, 278, 15)),
-    F('crestB', circle(450, 288, 15)),
-    F('crestC', circle(550, 288, 15)),
-    ...eyes(500, 425, 32, 14),
-    shape('beak', 'M 482 450 Q 500 438 518 450 L 500 485 Z'),
+    ...fan('big', 11, 455, 74, 172, 368),
+    ...fan('mid', 8, 315, 62, 182, 358),
+    lines('legs', 'M 465 860 L 460 925 M 460 925 L 430 942 M 460 925 L 462 948 M 460 925 L 488 942 M 535 860 L 540 925 M 540 925 L 512 942 M 540 925 L 538 948 M 540 925 L 570 942'),
+    shape('body', 'M 500 470 C 430 480 380 600 372 700 C 366 810 430 870 500 870 C 570 870 634 810 628 700 C 620 600 570 480 500 470 Z'),
+    ...both('wing', 'M 402 610 C 340 660 325 770 375 825 C 385 815 392 805 396 792 C 408 800 420 802 430 798 C 455 730 445 660 402 610 Z'),
+    lines('chest', 'M 455 640 Q 478 672 500 640 Q 522 672 545 640 M 455 700 Q 478 732 500 700 Q 522 732 545 700 M 458 760 Q 480 792 500 760 Q 520 792 542 760 M 478 815 Q 500 842 522 815'),
+    lines('crest', 'M 500 340 L 500 262 M 478 345 Q 465 300 440 280 M 522 345 Q 535 300 560 280'),
+    F('crestM', drop(500, 240, 17, 26)),
+    F('crestL', drop(434, 262, 15, 23)),
+    F('crestR', drop(566, 262, 15, 23)),
+    F('head', ellipse(500, 432, 108, 100)),
+    ...eyes(500, 425, 48, 22),
+    shape('beak', 'M 478 458 Q 500 442 522 458 Q 518 485 500 498 Q 482 485 478 458 Z'),
+    ...twin('cheek', 428, (x) => ellipse(x, 468, 18, 12)),
   ];
 }
 
@@ -1488,7 +1553,7 @@ function seahorse(): Region[] {
     shape('belly', 'M 418 420 C 370 500 390 570 435 640 C 480 600 490 480 418 420 Z'),
     lines('bellyLines', 'M 397 475 Q 430 490 466 480 M 393 530 Q 430 545 470 530 M 410 585 Q 435 595 458 585'),
     shape('crest', 'M 430 155 C 410 120 420 85 440 70 C 455 85 465 100 470 118 C 480 85 500 65 525 60 C 530 85 530 105 525 125 C 550 105 580 100 600 110 C 595 140 585 160 570 175 C 530 135 475 135 430 155 Z'),
-    I('eye', shinyEye(465, 255, 27)),
+    eye('eye', 465, 255, 27),
     lines('smile', 'M 340 355 Q 380 375 405 340'),
     F('cheek', ellipse(530, 310, 28, 19)),
     F('bubbleA', circle(220, 230, 36)),
@@ -1501,15 +1566,36 @@ function seahorse(): Region[] {
 }
 
 // ── 73. Mermaid ───────────────────────────────────────────────────────────────
-/** Friendly girl's face with a swept fringe, centred on x = 500. */
-function girlHead(y: number): Region[] {
+/** Friendly girl's face with a parted fringe, centred on x = 500 and scaled by `k`. */
+function girlHead(y: number, k = 1): Region[] {
+  const at = (d: string) => place(d, 500, y, k);
   return [
-    F('head', ellipse(500, y, 122, 124)),
-    shape('fringe', `M 376 ${y + 18} C 362 ${y - 100} 435 ${y - 145} 500 ${y - 145} C 565 ${y - 145} 638 ${y - 100} 624 ${y + 18} C 595 ${y - 5} 570 ${y - 45} 555 ${y - 80} C 520 ${y - 28} 435 ${y} 376 ${y + 18} Z`),
-    ...eyes(500, y + 26, 50, 17),
-    smile(500, y + 68, 24),
-    ...twin('cheek', 418, (x) => ellipse(x, y + 58, 17, 11)),
+    ...twin('earSide', 500 - 118 * k, (x) => ellipse(x, y + 24 * k, 18 * k, 24 * k)),
+    shape('head', at('M -118 -10 C -122 66 -68 122 0 122 C 68 122 122 66 118 -10 C 118 -100 60 -130 0 -130 C -60 -130 -118 -100 -118 -10 Z')),
+    shape('fringe', at('M -126 22 C -152 -92 -82 -162 0 -162 C 82 -162 152 -92 126 22 C 112 2 100 -26 94 -56 C 74 -28 44 -20 16 -24 C 28 -36 34 -52 32 -72 C 6 -34 -46 -14 -90 -18 C -104 -6 -116 8 -126 22 Z')),
+    lines('strands', at('M 32 -72 Q 26 -112 4 -140 M -66 -48 Q -42 -88 -10 -108 M 72 -62 Q 70 -94 52 -118')),
+    eye('eyeL', 500 - 50 * k, y + 32 * k, 19 * k, 26 * k),
+    eye('eyeR', 500 + 50 * k, y + 32 * k, 19 * k, 26 * k),
+    lines('lashes', at('M -66 16 L -80 6 M -69 26 L -84 20 M 66 16 L 80 6 M 69 26 L 84 20')),
+    lines('noseLine', at('M -5 58 Q 0 63 5 58')),
+    smile(500, y + 78 * k, 20 * k),
+    ...twin('cheek', 500 - 82 * k, (x) => ellipse(x, y + 68 * k, 17 * k, 11 * k)),
   ];
+}
+
+/** Pair of wings built from overlapping feathers fanning out of the shoulder at `x, y`. */
+function featherWings(x: number, y: number, from: number, to: number, len: number, w: number): Region[] {
+  const row = (p: string, n: number, l0: number, l1: number, wide: number): Region[] =>
+    Array.from({ length: n }, (_, i) => {
+      const t = i / (n - 1);
+      const a = ((from + (to - from) * t) * Math.PI) / 180;
+      const l = l0 + (l1 - l0) * Math.sin(t * Math.PI * 0.62);
+      return [
+        F(`${p}L${i}`, plume(x, y, a, 20, l, wide)),
+        F(`${p}R${i}`, plume(1000 - x, y, Math.PI - a, 20, l, wide)),
+      ];
+    }).flat();
+  return [...row('quill', 7, len * 0.62, len, w), ...row('covert', 5, len * 0.4, len * 0.6, w), ...row('down', 3, len * 0.24, len * 0.34, w * 0.95)];
 }
 
 function mermaid(): Region[] {
@@ -1518,7 +1604,7 @@ function mermaid(): Region[] {
     shape('fluke', 'M 692 775 C 630 720 610 650 635 600 C 690 610 712 640 718 680 C 755 645 810 635 850 660 C 840 735 775 785 692 775 Z'),
     shape('tail', 'M 428 560 C 380 680 420 865 560 875 C 640 880 695 835 722 775 L 675 742 C 655 785 620 795 595 770 C 565 735 585 640 572 560 Z'),
     lines('scales', 'M 425 620 Q 450 650 475 620 Q 500 650 525 620 Q 550 650 575 620 M 420 680 Q 445 710 470 680 Q 495 710 520 680 Q 545 710 572 680 M 432 740 Q 460 770 488 740 Q 516 770 544 740 M 470 800 Q 500 830 530 795 Q 560 830 590 800'),
-    shape('torso', 'M 440 440 L 560 440 C 555 490 560 530 574 575 Q 500 610 426 575 C 440 530 445 490 440 440 Z'),
+    shape('torso', 'M 480 410 L 480 432 C 466 442 450 444 436 448 C 445 490 440 530 426 575 Q 500 610 574 575 C 560 530 555 490 564 448 C 550 444 534 442 520 432 L 520 410 Z'),
     ...both('shell', 'M 445 495 C 440 450 490 445 500 490 Q 475 515 445 495 Z'),
     ...both('arm', 'M 438 440 C 380 460 340 520 345 580 C 350 610 385 610 388 580 C 390 540 415 510 440 495 Z'),
     ...girlHead(300),
@@ -1533,47 +1619,55 @@ function mermaid(): Region[] {
 
 // ── 74. Fairy ─────────────────────────────────────────────────────────────────
 function fairy(): Region[] {
+  const skirt = [28, 152, 50, 130, 72, 108, 90];
   return [
-    ...both('wingUp', 'M 450 480 C 380 330 200 230 120 300 C 60 380 160 540 440 530 Z'),
-    ...both('wingLow', 'M 440 530 C 280 530 170 620 200 710 C 250 790 400 690 455 570 Z'),
-    ...twin('wingDot', 215, (x) => circle(x, 380, 38)),
-    ...twin('wingDotB', 275, (x) => circle(x, 665, 28)),
-    F('bun', circle(500, 125, 68)),
-    ...twin('leg', 460, (x) => roundRect(x - 22, 740, 44, 140, 18)),
-    ...both('shoe', 'M 435 850 L 485 850 L 485 905 L 400 905 C 400 880 435 885 435 850 Z'),
-    shape('dress', 'M 445 450 L 555 450 L 565 560 C 640 610 690 690 700 770 L 640 740 L 600 800 L 550 755 L 500 815 L 450 755 L 400 800 L 360 740 L 300 770 C 310 690 360 610 435 560 Z'),
-    lines('petals', 'M 450 755 Q 445 650 470 575 M 550 755 Q 555 650 530 575 M 360 740 Q 390 650 445 570 M 640 740 Q 610 650 555 570'),
-    F('belt', roundRect(425, 545, 150, 28, 14)),
-    shape('armL', 'M 445 460 C 380 490 340 560 350 620 C 365 645 395 635 395 605 C 395 570 420 535 450 520 Z'),
-    shape('armR', 'M 555 460 C 610 470 660 440 690 385 C 715 370 735 395 720 415 C 690 490 620 530 553 520 Z'),
-    lines('wand', 'M 700 440 L 760 235'),
-    F('wandStar', star(772, 175, 72, 33)),
-    F('hand', circle(712, 395, 24)),
-    ...girlHead(315),
-    F('sparkleA', sparkle(910, 170, 38)),
-    F('sparkleB', sparkle(170, 170, 45)),
-    F('sparkleC', sparkle(880, 640, 36)),
+    ...both('wingUp', 'M 460 520 C 420 380 250 180 110 220 C 20 260 60 440 180 510 C 270 560 390 560 460 530 Z'),
+    ...both('wingUpIn', 'M 400 490 C 350 390 230 270 150 290 C 100 320 140 420 215 465 C 280 500 340 505 400 490 Z'),
+    ...both('wingLow', 'M 455 545 C 330 540 170 610 180 720 C 200 820 340 790 400 700 C 430 650 450 600 455 545 Z'),
+    ...both('wingLowIn', 'M 400 595 C 320 605 235 660 245 715 C 265 760 335 730 365 685 C 385 655 397 625 400 595 Z'),
+    ...twin('wingDot', 140, (x) => circle(x, 262, 13)),
+    F('bun', circle(500, 95, 62)),
+    lines('bunLines', 'M 465 70 Q 500 50 530 72 M 462 100 Q 500 125 540 98'),
+    ...limbs('leg', 'M 455 700 C 450 760 452 810 455 850 L 492 850 C 494 810 495 760 495 700'),
+    ...both('shoe', 'M 452 838 C 435 870 405 880 405 905 C 405 920 440 922 495 918 L 495 838 Q 475 852 452 838 Z'),
+    ...skirt.map((deg, i) => F(`petal${i}`, plume(500, 560, (deg * Math.PI) / 180, 20, i < 2 ? 215 : 235, 62))),
+    lines('petalVeins', 'M 500 690 L 500 755 M 460 680 L 440 740 M 540 680 L 560 740'),
+    shape('neck', 'M 478 425 L 478 470 C 462 482 436 486 418 504 L 582 504 C 564 486 538 482 522 470 L 522 425 Z'),
+    shape('bodice', 'M 428 502 Q 466 478 500 508 Q 534 478 572 502 C 570 535 554 555 558 580 Q 500 600 442 580 C 446 555 430 535 428 502 Z'),
+    ...twin('collar', 432, (x) => oval(x, 485, 36, 24, x < 500 ? -30 : 30)),
+    limb('armL', 'M 425 500 C 370 525 325 580 322 630 C 325 662 360 662 366 634 C 375 600 400 565 432 548'),
+    limb('armR', 'M 575 500 C 640 510 695 470 720 410 C 740 385 780 405 768 440 C 740 520 660 560 568 548'),
+    lines('wand', 'M 735 470 L 800 235'),
+    F('wandStar', star(812, 180, 78, 40)),
+    F('hand', circle(748, 418, 27)),
+    ...girlHead(310, 1.15),
+    F('hairFlower', fluffy(628, 205, 36, 36, 6)),
+    F('hairFlowerMid', circle(628, 205, 16)),
+    F('sparkleA', sparkle(920, 130, 34)),
+    F('sparkleB', sparkle(690, 90, 30)),
+    F('sparkleC', sparkle(250, 110, 40)),
+    F('sparkleD', sparkle(860, 780, 40)),
+    F('sparkleE', sparkle(130, 860, 34)),
   ];
 }
 
 // ── 75. Ballerina ─────────────────────────────────────────────────────────────
 function ballerina(): Region[] {
   return [
-    F('bun', circle(500, 125, 68)),
-    shape('legBack', 'M 520 650 C 600 720 690 730 770 710 L 785 745 C 690 790 580 780 490 700 Z'),
-    shape('shoeBack', 'M 765 705 C 810 680 860 670 880 690 C 870 730 820 755 780 752 Z'),
-    shape('leg', 'M 455 660 L 475 860 L 520 860 L 530 660 Z'),
-    shape('shoe', 'M 470 840 L 524 840 C 525 890 515 930 498 945 C 480 930 470 890 470 840 Z'),
-    lines('ribbon', 'M 468 790 L 526 815 M 526 790 L 468 815'),
-    shape('tutuLow', 'M 440 580 C 330 590 220 640 195 710 Q 235 740 270 712 Q 310 750 350 720 Q 400 760 450 727 Q 500 765 550 727 Q 600 760 650 720 Q 690 750 730 712 Q 765 740 805 710 C 780 640 670 590 560 580 Z'),
-    shape('tutuTop', 'M 440 565 C 350 570 270 600 250 655 Q 290 680 325 655 Q 370 690 410 662 Q 455 695 500 665 Q 545 695 590 662 Q 630 690 675 655 Q 710 680 750 655 C 730 600 650 570 560 565 Z'),
-    shape('bodice', 'M 440 445 Q 500 490 560 445 L 562 580 Q 500 600 438 580 Z'),
-    ...both('arm', 'M 442 450 C 330 450 250 340 290 190 C 300 160 335 170 330 200 C 305 310 360 390 445 400 Z'),
-    ...girlHead(310),
-    F('flower', fluffy(590, 185, 34, 34, 6)),
-    F('flowerMid', circle(590, 185, 15)),
-    ...twin('star', 170, (x) => star(x, 470, 42, 20)),
-    lines('floor', 'M 100 948 L 900 948'),
+    F('bun', circle(500, 105, 66)),
+    ...limbs('leg', 'M 452 700 C 455 760 462 810 468 850 L 497 850 L 497 700'),
+    ...both('shoe', 'M 466 835 L 497 835 L 497 925 C 480 925 462 890 466 835 Z'),
+    shape('tutuLow', 'M 440 580 C 330 590 200 640 175 720 Q 220 755 260 722 Q 305 765 350 732 Q 400 772 450 737 Q 500 775 550 737 Q 600 772 650 732 Q 695 765 740 722 Q 780 755 825 720 C 800 640 670 590 560 580 Z'),
+    shape('tutuTop', 'M 440 565 C 350 570 260 600 240 660 Q 285 690 325 660 Q 370 695 410 667 Q 455 700 500 670 Q 545 700 590 667 Q 630 695 675 660 Q 715 690 760 660 C 740 600 650 570 560 565 Z'),
+    F('neck', roundRect(478, 415, 44, 70, 6)),
+    ...limbs('arm', 'M 448 500 C 380 520 290 500 235 440 C 210 410 170 435 190 470 C 240 560 370 590 445 550'),
+    shape('bodice', 'M 436 470 Q 470 455 500 485 Q 530 455 564 470 C 566 510 552 550 562 582 Q 500 600 438 582 C 448 550 434 510 436 470 Z'),
+    F('gem', heart(500, 530, 20)),
+    ...girlHead(300, 1.1),
+    F('flower', fluffy(610, 190, 38, 38, 6)),
+    F('flowerMid', circle(610, 190, 17)),
+    ...twin('star', 150, (x) => star(x, 250, 44, 21)),
+    lines('floor', 'M 100 928 L 900 928'),
   ];
 }
 
@@ -1630,20 +1724,22 @@ function robotCat(): Region[] {
 // ── 78. Angel ─────────────────────────────────────────────────────────────────
 function angel(): Region[] {
   return [
-    ...both('wing', 'M 440 520 C 380 400 230 330 100 370 C 90 430 120 470 160 485 C 140 530 170 570 220 575 C 210 620 260 650 310 635 C 340 670 420 640 445 590 Z'),
-    bothLines('wingLines', 'M 160 485 Q 230 490 280 470 M 220 575 Q 280 570 325 540 M 310 635 Q 350 620 380 585'),
-    shape('hairBack', 'M 500 170 C 330 170 330 310 340 420 C 330 480 320 520 350 550 C 390 570 430 540 440 500 L 560 500 C 570 540 610 570 650 550 C 680 520 670 480 660 420 C 670 310 670 170 500 170 Z'),
-    ...twin('foot', 455, (x) => ellipse(x, 900, 40, 24)),
-    shape('gown', 'M 440 480 L 560 480 C 580 620 680 760 710 880 Q 655 910 605 882 Q 555 915 500 885 Q 445 915 395 882 Q 345 910 290 880 C 320 760 420 620 440 480 Z'),
-    lines('folds', 'M 470 660 Q 455 770 425 850 M 530 660 Q 545 770 575 850'),
-    ...both('sleeve', 'M 442 490 C 370 520 330 590 340 640 C 380 670 440 650 475 610 L 450 560 Z'),
-    F('heart', heart(500, 605, 58)),
-    ...twin('hand', 452, (x) => circle(x, 615, 25)),
-    ...girlHead(350),
-    F('halo', ellipse(500, 135, 120, 34)),
-    F('haloIn', ellipse(500, 135, 85, 17)),
-    ...twin('starA', 170, (x) => star(x, 210, 45, 21)),
-    ...twin('starB', 180, (x) => star(x, 760, 38, 18)),
+    ...featherWings(440, 590, 128, 218, 370, 52),
+    shape('hairBack', 'M 500 160 C 320 150 290 300 305 420 C 285 470 300 530 350 540 C 380 575 430 560 450 520 L 550 520 C 570 560 620 575 650 540 C 700 530 715 470 695 420 C 710 300 680 150 500 160 Z'),
+    shape('gown', 'M 455 535 L 545 535 C 580 630 690 740 720 860 L 280 860 C 310 740 420 630 455 535 Z'),
+    lines('folds', 'M 455 690 Q 440 780 405 845 M 545 690 Q 560 780 595 845 M 500 720 L 500 850'),
+    ...twin('gownStar', 385, (x) => star(x, 760, 24, 11)),
+    ...limbs('sleeve', 'M 440 515 C 380 540 335 610 345 660 C 375 700 440 690 478 640'),
+    F('star', star(500, 625, 74, 38)),
+    ...twin('hand', 440, (x) => circle(x, 640, 27)),
+    shape('collar', 'M 435 505 Q 500 560 565 505 Q 580 545 540 550 Q 520 575 500 552 Q 480 575 460 550 Q 420 545 435 505 Z'),
+    ...girlHead(355, 1.15),
+    F('halo', ellipse(500, 105, 130, 36)),
+    F('haloIn', ellipse(500, 105, 95, 18)),
+    shape('cloud', 'M 130 900 C 70 880 80 800 150 805 C 170 750 250 745 280 790 C 310 750 380 755 400 800 C 430 765 500 765 520 805 C 550 765 620 765 640 800 C 670 750 745 755 760 800 C 800 760 870 780 870 825 C 930 830 930 900 870 905 Q 500 930 130 900 Z'),
+    lines('cloudLines', 'M 280 790 Q 285 810 280 825 M 520 805 Q 515 825 520 840 M 760 800 Q 750 815 752 830'),
+    ...twin('starA', 150, (x) => star(x, 190, 42, 20)),
+    ...twin('sparkle', 250, (x) => sparkle(x, 90, 30)),
   ];
 }
 
@@ -1687,103 +1783,87 @@ function chubbyCat(): Region[] {
 // ═══ Challenge pages — many more regions, for a kid who wants a harder tô màu ═══
 
 // ── 81. Mandala hoa ───────────────────────────────────────────────────────────
+/** One mandala layer: `n` petals (optionally with a smaller petal inside each). */
+function petalRing(id: string, n: number, r0: number, len: number, w: number, rot = 0, inner = 0): Region[] {
+  return Array.from({ length: n }, (_, i) => {
+    const a = rot + (i * 2 * Math.PI) / n;
+    const out = [F(`${id}${i}`, plume(500, 500, a, r0, len, w))];
+    if (inner) out.push(F(`${id}In${i}`, plume(500, 500, a, r0 + (len - r0) * 0.35, len - (len - r0) * (1 - inner) * 0.5, w * inner)));
+    return out;
+  }).flat();
+}
+/** `n` dots evenly spaced on a circle around the middle of the page. */
+const dotRing = (id: string, n: number, r: number, size: number, rot = 0): Region[] =>
+  Array.from({ length: n }, (_, i) => {
+    const a = rot + (i * 2 * Math.PI) / n;
+    return F(`${id}${i}`, circle(500 + Math.cos(a) * r, 500 + Math.sin(a) * r, size));
+  });
+
 function mandalaFlower(): Region[] {
-  const cx = 500;
-  const cy = 500;
-  const regions: Region[] = [];
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    regions.push(F(`petalA${i}`, petalAt(cx, cy, a, 95, 40)));
-  }
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4 + Math.PI / 8;
-    const mx = cx + Math.cos(a) * 165;
-    const my = cy + Math.sin(a) * 165;
-    const p1: [number, number] = [mx + Math.cos(a) * 38, my + Math.sin(a) * 38];
-    const p2: [number, number] = [mx + Math.cos(a + Math.PI / 2) * 30, my + Math.sin(a + Math.PI / 2) * 30];
-    const p3: [number, number] = [mx - Math.cos(a) * 38, my - Math.sin(a) * 38];
-    const p4: [number, number] = [mx - Math.cos(a + Math.PI / 2) * 30, my - Math.sin(a + Math.PI / 2) * 30];
-    regions.push(F(`diamond${i}`, polygon([p1, p2, p3, p4])));
-  }
-  for (let i = 0; i < 16; i++) {
-    const a = (i * Math.PI) / 8;
-    regions.push(F(`petalB${i}`, petalAt(cx, cy, a, 250, 34)));
-    const tx = cx + Math.cos(a) * 250;
-    const ty = cy + Math.sin(a) * 250;
-    regions.push(F(`dot${i}`, circle(tx, ty, 14)));
-  }
+  const up = -Math.PI / 2;
   return [
-    F('outerRing', ring(cx, cy, 440, 415)),
-    F('midRing', ring(cx, cy, 300, 280)),
-    ...regions,
-    F('center', circle(cx, cy, 55)),
-    I('centerDot', circle(cx, cy, 18)),
+    ...petalRing('a', 12, 260, 455, 88, up + Math.PI / 12),
+    ...petalRing('b', 12, 220, 425, 78, up, 0.6),
+    F('ringA', circle(500, 500, 300)),
+    ...dotRing('bead', 24, 279, 15, up),
+    F('ringB', circle(500, 500, 258)),
+    ...petalRing('c', 8, 90, 248, 66, up + Math.PI / 8),
+    ...petalRing('d', 8, 70, 215, 56, up, 0.55),
+    F('ringC', fluffy(500, 500, 92, 92, 12)),
+    ...petalRing('e', 8, 22, 80, 20, up),
+    F('center', circle(500, 500, 30)),
   ];
 }
 
 // ── 82. Mạn đà la ngôi sao ────────────────────────────────────────────────────
 function kaleidoscopeStar(): Region[] {
-  const cx = 500;
-  const cy = 500;
-  const rays: Region[] = [];
-  for (let i = 0; i < 12; i++) {
-    const a = (i * Math.PI) / 6;
-    const p1: [number, number] = [cx + Math.cos(a - 0.09) * 120, cy + Math.sin(a - 0.09) * 120];
-    const p2: [number, number] = [cx + Math.cos(a + 0.09) * 120, cy + Math.sin(a + 0.09) * 120];
-    const tip: [number, number] = [cx + Math.cos(a) * 430, cy + Math.sin(a) * 430];
-    rays.push(F(`ray${i}`, polygon([p1, tip, p2])));
-  }
-  const gems: Region[] = [];
-  for (let i = 0; i < 12; i++) {
-    const a = (i * Math.PI) / 6 + Math.PI / 12;
-    const r = 260;
-    gems.push(F(`gem${i}`, star(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 34, 15, 5)));
-  }
-  const innerPetals: Region[] = [];
-  for (let i = 0; i < 10; i++) {
-    const a = (i * Math.PI) / 5;
-    innerPetals.push(F(`ip${i}`, petalAt(cx, cy, a, 75, 32)));
-  }
+  const up = -Math.PI / 2;
+  const at = (r: number, a: number): [number, number] => [500 + Math.cos(a) * r, 500 + Math.sin(a) * r];
+  // star points split down the middle into two facets
+  const facets = (id: string, n: number, tip: number, waist: number, rot: number): Region[] =>
+    Array.from({ length: n }, (_, i) => {
+      const a = rot + (i * 2 * Math.PI) / n;
+      const h = Math.PI / n;
+      return [
+        F(`${id}A${i}`, polygon([[500, 500], at(waist, a - h), at(tip, a)])),
+        F(`${id}B${i}`, polygon([[500, 500], at(waist, a + h), at(tip, a)])),
+      ];
+    }).flat();
   return [
-    ...rays,
-    F('ring1', ring(cx, cy, 150, 128)),
-    ...gems,
-    ...innerPetals,
-    F('center', star(cx, cy, 60, 26, 8)),
+    F('rim', circle(500, 500, 455)),
+    F('rimIn', circle(500, 500, 420)),
+    ...dotRing('gem', 8, 335, 46, up + Math.PI / 8),
+    ...dotRing('gemIn', 8, 335, 22, up + Math.PI / 8),
+    ...facets('big', 8, 420, 250, up),
+    F('ring', circle(500, 500, 232)),
+    F('ringIn', circle(500, 500, 205)),
+    ...facets('mid', 8, 205, 128, up + Math.PI / 8),
+    F('disc', circle(500, 500, 100)),
+    F('starMid', star(500, 500, 92, 46, 5)),
+    ...Array.from({ length: 8 }, (_, i) => {
+      const [x, y] = at(335, up + (i * Math.PI) / 4);
+      return F(`starPt${i}`, star(x, y, 24, 11));
+    }),
   ];
 }
 
 // ── 83. Thành phố về đêm ──────────────────────────────────────────────────────
 function cityNight(): Region[] {
-  const buildings = [
-    { x: 40, w: 150, h: 520 },
-    { x: 200, w: 110, h: 640 },
-    { x: 320, w: 170, h: 460 },
-    { x: 500, w: 130, h: 700 },
-    { x: 640, w: 150, h: 560 },
-    { x: 800, w: 140, h: 620 },
+  const towers = [[50, 170, 480, 2], [220, 180, 620, 2], [400, 200, 420, 2], [600, 170, 680, 2], [770, 180, 520, 2]] as const;
+  return [
+    F('moon', circle(180, 170, 85)),
+    ...[[380, 110], [520, 250], [880, 150], [860, 290], [690, 110]].map(([x, y], i) => F(`star${i}`, star(x, y, 34, 16))),
+    ...towers.flatMap(([x, w, h], t) => {
+      const rows = Math.floor((h - 60) / 125);
+      return [
+        t % 2 ? shape(`roof${t}`, `M ${x + 20} ${900 - h} L ${x + w / 2} ${830 - h} L ${x + w - 20} ${900 - h} Z`) : F(`roof${t}`, roundRect(x + 35, 870 - h, w - 70, 40, 8)),
+        F(`tower${t}`, roundRect(x, 900 - h, w, h, 8)),
+        ...Array.from({ length: rows * 2 }, (_, i) => F(`win${t}_${i}`, roundRect(x + (i % 2 ? w / 2 + 12 : 24), 940 - h + Math.floor(i / 2) * 125, w / 2 - 36, 75, 10))),
+      ];
+    }),
+    shape('road', 'M 0 900 L 1000 900 L 1000 1000 L 0 1000 Z'),
+    lines('dashes', 'M 80 950 L 200 950 M 320 950 L 440 950 M 560 950 L 680 950 M 800 950 L 920 950'),
   ];
-  const groundY = 900;
-  const regions: Region[] = [F('moon', circle(870, 150, 65))];
-  const starPts: [number, number][] = [
-    [110, 110], [280, 80], [460, 140], [620, 70], [80, 260], [960, 220],
-  ];
-  starPts.forEach(([x, y], i) => regions.push(F(`star${i}`, star(x, y, 18, 8, 5))));
-  buildings.forEach((b, bi) => {
-    const y = groundY - b.h;
-    regions.push(F(`building${bi}`, roundRect(b.x, y, b.w, b.h, 6)));
-    const cols = Math.min(4, Math.max(2, Math.round(b.w / 50)));
-    const rows = Math.min(7, Math.max(4, Math.round(b.h / 110)));
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const wx = b.x + 14 + c * ((b.w - 28) / cols);
-        const wy = y + 24 + r * ((b.h - 48) / rows);
-        regions.push(F(`win${bi}_${r}_${c}`, roundRect(wx, wy, 20, 24, 3)));
-      }
-    }
-  });
-  regions.push(L('ground', line(0, groundY, 1000, groundY)));
-  return regions;
 }
 
 // ── 84. Rạn san hô ────────────────────────────────────────────────────────────
@@ -1837,7 +1917,7 @@ function enchantedForest(): Region[] {
     shape('fawnEar', 'M 535 520 C 500 490 480 500 470 515 C 490 545 515 550 540 545 Z'),
     lines('fawnAntler', 'M 565 490 Q 550 450 525 440 M 555 465 Q 562 445 560 430 M 595 490 Q 605 450 630 440 M 602 465 Q 595 445 598 430'),
     shape('fawnHead', 'M 580 485 C 530 485 520 540 540 570 C 560 600 610 610 645 595 C 665 580 655 560 635 545 C 630 510 610 485 580 485 Z'),
-    I('fawnEye', shinyEye(588, 535, 10)),
+    eye('fawnEye', 588, 535, 10),
     I('fawnNose', circle(647, 582, 9)),
     ...[[460, 685], [495, 675], [490, 710]].map(([x, y], i) => F(`fawnSpot${i}`, circle(x, y, 9))),
     ...mushroomAt('mushA', 330, 890, 0.85),
@@ -1908,35 +1988,65 @@ function pirateShip(): Region[] {
 }
 
 // ── 88. Vườn bướm ─────────────────────────────────────────────────────────────
-function butterflyGarden(): Region[] {
-  const butterflyAt = (p: string, x: number, y: number, s: number): Region[] => {
-    const up = 'M -8 -10 C -40 -110 -150 -130 -160 -60 C -165 0 -90 25 -8 15 Z';
-    const low = 'M -8 15 C -80 15 -125 60 -100 100 C -70 130 -20 90 -8 35 Z';
-    return [
-      ...[false, true].flatMap((flip, k) => [
-        shape(`${p}Low${k}`, place(low, x, y, s, flip)),
-        shape(`${p}Up${k}`, place(up, x, y, s, flip)),
-        F(`${p}SpotA${k}`, circle(x + (flip ? 1 : -1) * 105 * s, y - 52 * s, 24 * s)),
-        F(`${p}SpotB${k}`, circle(x + (flip ? 1 : -1) * 68 * s, y + 68 * s, 16 * s)),
-      ]),
-      lines(`${p}Ant`, place('M -4 -45 Q -15 -85 -38 -95 M 4 -45 Q 15 -85 38 -95', x, y, s)),
-      F(`${p}Body`, ellipse(x, y + 12 * s, 13 * s, 62 * s)),
-    ];
-  };
-  const flowers: [number, number, number][] = [[130, 720, 58], [320, 640, 68], [510, 730, 62], [700, 640, 68], [880, 720, 58]];
+/** Garden flower on a stem with two leaves, standing on `ground`. */
+function gardenFlower(p: string, kind: 'daisy' | 'tulip' | 'rose' | 'sun', x: number, y: number, r: number, ground: number): Region[] {
+  const ring12 = (n: number, len: number, w: number, rot = 0, id = 'P'): Region[] =>
+    Array.from({ length: n }, (_, i) => F(`${p}${id}${i}`, plume(x, y, rot + (i * 2 * Math.PI) / n, r * 0.22, len, w)));
+  const leafY = Math.max(y + r * 1.35, ground - 95);
+  const leaf = 'M 0 40 C -45 45 -92 10 -98 -45 C -48 -48 -5 -15 0 40 Z';
+  const bloom: Region[] =
+    kind === 'daisy'
+      ? [...ring12(9, r, r * 0.3), F(`${p}Mid`, circle(x, y, r * 0.32))]
+      : kind === 'sun'
+        ? [...ring12(12, r, r * 0.25, 0.26, 'Q'), ...ring12(12, r * 0.88, r * 0.22), F(`${p}Mid`, circle(x, y, r * 0.5)), eye(`${p}EyeL`, x - r * 0.18, y - r * 0.05, r * 0.07), eye(`${p}EyeR`, x + r * 0.18, y - r * 0.05, r * 0.07), smile(x, y + r * 0.13, r * 0.13, `${p}Smile`)]
+        : kind === 'tulip'
+          ? [
+              shape(`${p}Back`, place('M -52 20 C -80 -40 -62 -80 -48 -98 C -20 -70 20 -70 48 -98 C 62 -80 80 -40 52 20 Z', x, y, r / 100)),
+              shape(`${p}SideL`, place('M 0 85 C -85 85 -98 -10 -78 -72 C -40 -40 -5 10 0 85 Z', x, y, r / 100)),
+              shape(`${p}SideR`, place('M 0 85 C 85 85 98 -10 78 -72 C 40 -40 5 10 0 85 Z', x, y, r / 100)),
+              shape(`${p}Front`, place('M 0 88 C -48 50 -46 -35 0 -85 C 46 -35 48 50 0 88 Z', x, y, r / 100)),
+            ]
+          : [
+              F(`${p}Outer`, fluffy(x, y, r * 0.8, r * 0.8, 7)),
+              F(`${p}Inner`, fluffy(x, y, r * 0.5, r * 0.5, 6, 0.4)),
+              lines(`${p}Swirl`, place('M -22 5 C -25 -25 22 -28 24 0 C 25 22 -5 24 -5 6 C -5 -4 8 -4 9 4', x, y, r / 100)),
+            ];
   return [
-    F('sun', circle(500, 110, 62)),
-    ...butterflyAt('a', 230, 230, 1.15),
-    ...butterflyAt('b', 775, 230, 1.1),
-    ...butterflyAt('c', 500, 455, 0.8),
-    ...flowers.flatMap(([x, y, r], i) => [
-      lines(`stem${i}`, `M ${x} ${y} L ${x} 920`),
-      shape(`leafA${i}`, `M ${x} 880 C ${x - 60} 880 ${x - 75} 840 ${x - 75} 815 C ${x - 30} 815 ${x} 840 ${x} 880 Z`),
-      shape(`leafB${i}`, `M ${x} 860 C ${x + 60} 860 ${x + 75} 820 ${x + 75} 795 C ${x + 30} 795 ${x} 820 ${x} 860 Z`),
-      F(`flower${i}`, fluffy(x, y, r, r, i % 2 ? 8 : 6)),
-      F(`mid${i}`, circle(x, y, r * 0.45)),
-    ]),
-    shape('ground', 'M 0 900 Q 250 870 500 900 T 1000 895 L 1000 1000 L 0 1000 Z'),
+    shape(`${p}Stem`, `M ${x - 8} ${y} L ${x - 8} ${ground} L ${x + 8} ${ground} L ${x + 8} ${y} Z`),
+    shape(`${p}LeafL`, place(leaf, x - 6, leafY, 0.8)),
+    shape(`${p}LeafR`, place(leaf, x + 6, leafY - 12, 0.8, true)),
+    ...bloom,
+  ];
+}
+/** Butterfly seen from above with patterned wings. */
+function flutter(p: string, x: number, y: number, s: number): Region[] {
+  const parts: [string, string][] = [
+    ['Low', 'M -8 20 C -70 20 -150 60 -140 125 C -125 185 -50 160 -25 110 C -12 85 -8 55 -8 20 Z'],
+    ['LowIn', 'M -38 52 C -75 55 -112 85 -106 118 C -92 142 -58 122 -46 98 C -40 82 -38 68 -38 52 Z'],
+    ['Up', 'M -8 5 C -30 -80 -110 -170 -190 -150 C -240 -125 -215 -30 -155 5 C -110 30 -50 35 -8 20 Z'],
+    ['UpIn', 'M -45 -5 C -65 -60 -120 -115 -170 -108 C -195 -90 -175 -35 -135 -12 C -105 4 -72 5 -45 -5 Z'],
+  ];
+  return [
+    ...parts.flatMap(([id, d]) => [shape(`${p}${id}L`, place(d, x, y, s)), shape(`${p}${id}R`, place(d, x, y, s, true))]),
+    lines(`${p}Ant`, place('M -5 -45 C -12 -90 -35 -110 -58 -100 M 5 -45 C 12 -90 35 -110 58 -100', x, y, s)),
+    F(`${p}Body`, ellipse(x, y + 25 * s, 15 * s, 62 * s)),
+    F(`${p}Head`, circle(x, y - 42 * s, 22 * s)),
+  ];
+}
+
+function butterflyGarden(): Region[] {
+  return [
+    ...twin('heart', 90, (x) => heart(x, 110, 36)),
+    ...twin('sparkle', 150, (x) => sparkle(x, 240, 34)),
+    ...flutter('big', 500, 270, 1.35),
+    ...flutter('left', 150, 400, 0.52),
+    ...flutter('right', 860, 390, 0.52),
+    ...gardenFlower('f1', 'tulip', 110, 670, 74, 960),
+    ...gardenFlower('f5', 'tulip', 890, 670, 74, 960),
+    ...gardenFlower('f2', 'rose', 300, 640, 92, 960),
+    ...gardenFlower('f4', 'rose', 700, 640, 92, 960),
+    ...gardenFlower('f3', 'daisy', 500, 660, 108, 960),
+    shape('ground', 'M 0 925 Q 60 890 120 925 T 240 925 T 360 925 T 480 925 T 600 925 T 720 925 T 840 925 T 1000 918 L 1000 1000 L 0 1000 Z'),
   ];
 }
 
@@ -2000,51 +2110,58 @@ function gingerbreadHouse(): Region[] {
 // ── 91. Con rồng ──────────────────────────────────────────────────────────────
 function dragon(): Region[] {
   return [
-    shape('tail', 'M 640 860 C 800 890 910 800 900 680 C 895 640 880 620 865 600 L 830 640 C 850 720 780 780 660 760 Z'),
-    shape('tailTip', 'M 870 520 L 925 620 L 865 605 L 810 645 Z'),
-    ...both('wing', 'M 370 640 C 300 560 190 500 70 510 C 100 550 105 590 95 630 C 140 620 175 640 185 680 C 225 665 260 680 280 720 C 310 700 350 700 375 720 Z'),
-    bothLines('wingLines', 'M 370 650 Q 230 580 95 630 M 372 680 Q 270 640 185 680'),
-    ...sitting(),
-    lines('bellyLines', 'M 415 690 Q 500 715 585 690 M 402 750 Q 500 778 598 750 M 415 810 Q 500 835 585 810'),
-    ...both('horn', 'M 370 210 C 330 170 320 110 340 65 C 385 90 430 130 440 180 Z'),
-    ...both('ear', 'M 290 340 C 220 280 160 280 130 300 C 140 370 200 430 285 420 Z'),
-    F('spikeA', petalAt(500, 215, -Math.PI / 2, 130, 60)),
-    shape('head', 'M 500 170 C 350 170 270 260 275 370 C 280 420 300 440 305 470 C 310 550 400 585 500 585 C 600 585 690 550 695 470 C 700 440 720 420 725 370 C 730 260 650 170 500 170 Z'),
-    ...eyes(500, 350, 115, 34),
-    I('nostrilL', ellipse(455, 445, 10, 14)),
-    I('nostrilR', ellipse(545, 445, 10, 14)),
-    lines('smile', 'M 385 490 Q 500 565 615 490'),
-    ...both('fang', 'M 420 512 L 432 548 L 452 524 Z'),
-    ...twin('cheek', 340, (x) => ellipse(x, 445, 28, 19)),
-    ...twin('scale', 465, (x) => circle(x, 235, 15)),
-    F('scaleMid', circle(500, 270, 17)),
+    shape('tailTip', 'M 205 655 L 122 640 C 132 590 155 550 200 512 C 240 548 260 592 266 643 Z'),
+    shape('tail', 'M 450 880 C 300 930 150 890 120 770 C 105 710 145 650 195 628 L 240 640 C 200 670 195 760 265 780 C 325 795 370 760 400 720 Z'),
+    shape('wing', 'M 455 560 C 425 400 330 220 150 130 C 170 195 160 260 125 315 C 185 308 230 335 245 390 C 290 375 335 400 350 460 C 390 455 420 490 435 580 Z'),
+    lines('wingBones', 'M 445 535 C 380 380 260 310 125 315 M 442 552 C 390 440 320 390 245 390 M 438 570 C 415 510 385 470 350 460'),
+    ...[[478, 455, 215], [385, 690, 185]].map(([x, y, a], i) => F(`spike${i}`, petalAt(x + 28, y, (a * Math.PI) / 180, 85, 70))),
+    shape('body', 'M 510 380 C 500 470 400 520 378 650 C 362 770 400 870 480 890 L 690 890 C 730 790 730 670 700 570 C 685 510 685 460 695 410 Z'),
+    shape('belly', 'M 610 420 C 590 520 640 600 640 700 C 640 780 625 840 600 890 L 690 890 C 730 790 730 670 700 570 C 685 510 685 460 695 410 Z'),
+    lines('bellyLines', 'M 606 480 Q 650 500 690 480 M 618 550 Q 665 570 697 550 M 636 620 Q 680 640 714 620 M 641 690 Q 685 710 722 690 M 637 760 Q 680 780 718 762 M 622 830 Q 665 850 706 832'),
+    limb('leg', 'M 425 740 C 460 670 570 670 600 750 C 615 800 600 835 580 850 L 685 850 C 730 855 730 908 685 908 L 480 908 C 430 890 405 820 425 740'),
+    lines('claws', 'M 660 908 L 660 885 M 690 906 L 690 882'),
+    limb('arm', 'M 560 560 C 620 545 700 575 740 600 C 780 625 765 675 720 668 C 670 660 610 660 560 640'),
+    lines('armClaws', 'M 762 625 L 738 632 M 760 650 L 736 648'),
+    shape('hornB', 'M 610 140 C 600 85 565 50 520 42 C 520 90 535 135 565 165 Z'),
+    shape('hornA', 'M 520 185 C 490 125 440 100 392 105 C 400 155 435 205 485 240 Z'),
+    shape('ear', 'M 480 290 C 410 250 345 265 315 300 C 350 355 420 385 490 360 Z'),
+    lines('earLine', 'M 480 325 Q 420 300 365 308'),
+    shape('head', 'M 470 260 C 480 165 570 115 660 132 C 735 147 770 195 785 240 C 845 240 895 275 893 325 C 890 385 825 408 755 408 C 690 445 560 445 500 385 C 470 355 462 305 470 260 Z'),
+    eye('eye', 655, 250, 38, 48),
+    lines('brow', 'M 610 180 Q 645 158 685 172'),
+    I('nostril', ellipse(842, 285, 8, 11)),
+    lines('smile', 'M 880 352 Q 800 385 720 345 Q 712 338 712 326'),
+    F('cheek', ellipse(600, 335, 34, 22)),
+    F('spotA', circle(545, 245, 15)),
+    F('spotB', circle(530, 290, 11)),
+    F('spotC', circle(470, 620, 24)),
+    F('spotD', circle(520, 570, 16)),
+    F('heartA', heart(925, 205, 28)),
+    F('heartB', heart(880, 130, 38)),
+    lines('ground', 'M 60 910 L 940 910'),
   ];
 }
 
 // ── 92. Chim phượng hoàng ─────────────────────────────────────────────────────
 function phoenix(): Region[] {
-  const tail = [-52, -26, 0, 26, 52];
   return [
-    ...tail.flatMap((deg, i) => {
-      const a = ((90 - deg) * Math.PI) / 180;
-      const [x, y] = [500 + Math.cos(a) * 330, 560 + Math.sin(a) * 330];
-      return [
-        F(`tail${i}`, petalAt(500, 560, a, 390, 120)),
-        F(`tailEye${i}`, circle(500 + (x - 500) * 0.72, 560 + (y - 560) * 0.72, 26)),
-        F(`tailDot${i}`, circle(500 + (x - 500) * 0.72, 560 + (y - 560) * 0.72, 11)),
-      ];
-    }),
-    ...both('wing', 'M 440 400 C 360 300 210 270 80 130 C 50 230 70 300 100 340 C 80 345 70 345 60 340 C 75 410 120 450 165 465 C 150 475 140 478 125 478 C 160 540 220 560 265 560 C 260 575 250 585 240 590 C 310 630 420 610 455 530 Z'),
-    bothLines('wingLines', 'M 100 340 Q 210 390 330 400 M 165 465 Q 260 480 360 465 M 265 560 Q 340 550 400 520'),
-    shape('body', 'M 500 330 C 420 370 390 470 410 560 C 430 640 470 670 500 690 C 530 670 570 640 590 560 C 610 470 580 370 500 330 Z'),
-    lines('chest', 'M 440 480 Q 470 515 500 480 Q 530 515 560 480 M 440 540 Q 470 575 500 540 Q 530 575 560 540 M 470 600 Q 500 632 530 600'),
-    shape('crest', 'M 440 215 C 400 170 395 120 415 80 C 435 110 455 130 465 150 C 465 100 480 60 510 35 C 520 80 530 110 530 145 C 545 120 565 105 595 95 C 600 140 590 180 560 215 Z'),
-    F('head', circle(500, 280, 98)),
-    ...eyes(500, 270, 42, 17),
-    shape('beak', 'M 472 300 Q 500 282 528 300 L 500 348 Z'),
-    ...twin('cheek', 435, (x) => ellipse(x, 312, 16, 11)),
-    ...twin('sparkle', 150, (x) => sparkle(x, 760, 45)),
-    ...twin('sparkleB', 270, (x) => sparkle(x, 140, 34)),
+    ...both('tailOut', 'M 470 640 C 420 720 250 720 190 830 C 160 900 230 945 285 900 C 330 860 300 820 265 838 C 330 770 450 790 495 690 Z'),
+    ...both('tailMid', 'M 478 660 C 460 770 370 800 350 880 C 340 950 410 965 430 915 C 445 870 480 800 500 700 Z'),
+    ...twin('tailEye', 388, (x) => drop(x, 905, 17, 28)),
+    ...twin('tailEyeOut', 232, (x) => circle(x, 880, 20)),
+    F('tailC', plume(500, 640, Math.PI / 2, 20, 320, 52)),
+    F('tailCIn', drop(500, 885, 25, 42)),
+    ...featherWings(430, 500, 168, 252, 420, 56),
+    shape('body', 'M 500 360 C 420 380 385 480 400 570 C 415 650 465 700 500 740 C 535 700 585 650 600 570 C 615 480 580 380 500 360 Z'),
+    lines('chest', 'M 435 500 Q 457 530 478 500 Q 500 530 522 500 Q 543 530 565 500 M 445 560 Q 472 592 500 560 Q 528 592 555 560 M 468 620 Q 500 655 532 620'),
+    ...both('crestSide', 'M 470 205 C 400 180 370 130 380 75 C 405 100 425 110 445 118 C 440 85 450 65 465 50 C 485 100 500 150 495 205 Z'),
+    shape('crest', 'M 460 215 C 430 150 470 100 500 30 C 530 100 570 150 540 215 Z'),
+    F('crestIn', drop(500, 160, 18, 34)),
+    F('head', ellipse(500, 300, 118, 108)),
+    ...eyes(500, 295, 52, 25),
+    shape('beak', 'M 474 325 Q 500 305 526 325 Q 522 358 500 375 Q 478 358 474 325 Z'),
+    ...twin('cheek', 418, (x) => ellipse(x, 342, 20, 13)),
+    ...twin('sparkle', 90, (x) => sparkle(x, 700, 38)),
   ];
 }
 
@@ -2078,185 +2195,70 @@ function ferrisWheel(): Region[] {
 
 // ── 94. Cánh đồng hoa ─────────────────────────────────────────────────────────
 function flowerMeadow(): Region[] {
-  const tulip = (p: string, x: number, y: number): Region[] => [
-    shape(`${p}Cup`, `M ${x - 48} ${y - 45} L ${x - 24} ${y - 15} L ${x} ${y - 58} L ${x + 24} ${y - 15} L ${x + 48} ${y - 45} C ${x + 58} ${y + 30} ${x + 30} ${y + 55} ${x} ${y + 55} C ${x - 30} ${y + 55} ${x - 58} ${y + 30} ${x - 48} ${y - 45} Z`),
-  ];
-  const daisy = (p: string, x: number, y: number): Region[] => [
-    ...Array.from({ length: 8 }, (_, k) => F(`${p}Petal${k}`, oval(x + Math.cos((k * Math.PI) / 4) * 48, y + Math.sin((k * Math.PI) / 4) * 48, 32, 17, k * 45))),
-    F(`${p}Mid`, circle(x, y, 28)),
-  ];
-  const spots: [number, number, 't' | 'd' | 'r'][] = [[110, 560, 't'], [270, 460, 'd'], [430, 580, 'r'], [590, 450, 'd'], [750, 570, 't'], [900, 470, 'r'], [190, 740, 'r'], [350, 760, 't'], [510, 760, 'd'], [680, 760, 'r'], [850, 740, 'd']];
   return [
-    F('sun', circle(830, 160, 88)),
-    lines('rays', 'M 830 45 L 830 20 M 830 275 L 830 305 M 715 160 L 685 160 M 945 160 L 975 160 M 749 79 L 728 58 M 911 241 L 932 262 M 749 241 L 728 262 M 911 79 L 932 58'),
-    F('cloudA', cloud(200, 190, 230)),
-    F('cloudB', cloud(520, 270, 170)),
-    ...spots.flatMap(([x, y], i) => [
-      lines(`stem${i}`, `M ${x} ${y} L ${x} 930`),
-      shape(`leaf${i}`, `M ${x} ${y + 170} C ${x - 50} ${y + 165} ${x - 58} ${y + 130} ${x - 56} ${y + 105} C ${x - 20} ${y + 110} ${x} ${y + 135} ${x} ${y + 170} Z`),
-    ]),
-    ...spots.flatMap(([x, y, k], i) =>
-      k === 't' ? tulip(`f${i}`, x, y) : k === 'd' ? daisy(`f${i}`, x, y) : [F(`f${i}`, fluffy(x, y, 50, 50, 7)), F(`f${i}Mid`, circle(x, y, 25))],
-    ),
-    shape('ground', 'M 0 910 Q 250 880 500 910 T 1000 905 L 1000 1000 L 0 1000 Z'),
-    F('beeWingA', oval(385, 335, 20, 32, -20)),
-    F('beeWingB', oval(420, 335, 20, 32, 20)),
-    F('beeBody', ellipse(405, 375, 46, 30)),
-    lines('beeStripes', 'M 395 346 Q 385 375 395 404 M 418 347 Q 408 375 418 403'),
-    I('beeEye', circle(436, 370, 5)),
+    ...Array.from({ length: 12 }, (_, i) => F(`ray${i}`, plume(820, 170, (i * Math.PI) / 6, 70, 142, 22))),
+    F('sun', circle(820, 170, 88)),
+    eye('sunEyeL', 790, 162, 11),
+    eye('sunEyeR', 850, 162, 11),
+    smile(820, 185, 20, 'sunSmile'),
+    F('cloud', cloud(200, 190, 240)),
+    shape('hillB', 'M 0 520 Q 230 380 520 500 Q 760 410 1000 500 L 1000 1000 L 0 1000 Z'),
+    ...flutter('fly', 500, 270, 0.55),
+    ...gardenFlower('b1', 'tulip', 330, 520, 72, 965),
+    ...gardenFlower('b2', 'tulip', 670, 520, 72, 965),
+    ...gardenFlower('m0', 'rose', 90, 620, 72, 975),
+    ...gardenFlower('m4', 'rose', 910, 620, 72, 975),
+    ...gardenFlower('f1', 'daisy', 220, 720, 98, 990),
+    ...gardenFlower('f3', 'daisy', 780, 720, 98, 990),
+    ...gardenFlower('f2', 'sun', 500, 660, 145, 990),
+    shape('ground', 'M 0 945 Q 60 905 120 945 T 240 945 T 360 945 T 480 945 T 600 945 T 720 945 T 840 945 T 1000 938 L 1000 1000 L 0 1000 Z'),
   ];
 }
 
 // ── 95. Rạp xiếc ──────────────────────────────────────────────────────────────
 function circusTent(): Region[] {
-  const cx = 500;
-  const apexY = 120;
-  const baseY = 720;
-  const baseHalfW = 420;
-  const regions: Region[] = [];
-  const stripes = 10;
-  for (let i = 0; i < stripes; i++) {
-    const t0 = i / stripes;
-    const t1 = (i + 1) / stripes;
-    const x0 = cx - baseHalfW + t0 * baseHalfW * 2;
-    const x1 = cx - baseHalfW + t1 * baseHalfW * 2;
-    regions.push(F(`stripe${i}`, polygon([[cx, apexY], [x0, baseY], [x1, baseY]])));
-  }
-  const scallops = 12;
-  for (let i = 0; i < scallops; i++) {
-    const x0 = cx - baseHalfW + (i / scallops) * baseHalfW * 2;
-    const x1 = cx - baseHalfW + ((i + 1) / scallops) * baseHalfW * 2;
-    const mx = (x0 + x1) / 2;
-    regions.push(F(`scallop${i}`, fromSvg(`M ${x0} ${baseY} Q ${mx} ${baseY + 46} ${x1} ${baseY} Z`)));
-  }
-  regions.push(
-    F('poleTop', polygon([[cx - 8, apexY], [cx + 8, apexY], [cx, apexY - 60]])),
-    F('flag', polygon([[cx, apexY - 60], [cx + 70, apexY - 40], [cx, apexY - 20]])),
-    F('entrance', fromSvg(`M ${cx - 90} ${baseY} L ${cx - 60} ${apexY + 180} L ${cx + 60} ${apexY + 180} L ${cx + 90} ${baseY} Z`)),
-    L('entranceLine', line(cx, apexY + 180, cx, baseY)),
-  );
-  const balloons: [number, number][] = [[100, 500], [160, 440], [850, 480], [900, 420], [60, 650], [940, 620]];
-  balloons.forEach(([x, y], i) => {
-    regions.push(F(`balloon${i}`, ellipse(x, y, 34, 42)));
-    regions.push(L(`balloonString${i}`, fromSvg(`M ${x} ${y + 42} Q ${x + 10} ${y + 70} ${x} ${y + 90}`)));
-  });
-  regions.push(L('ground', line(30, baseY + 46, 970, baseY + 46)));
-  return regions;
-}
-
-// ── 96. Pháo hoa đêm hội ──────────────────────────────────────────────────────
-function fireworksNight(): Region[] {
-  const regions: Region[] = [];
-  const buildings = [
-    { x: 0, w: 120, h: 220 }, { x: 120, w: 90, h: 300 }, { x: 210, w: 110, h: 180 },
-    { x: 320, w: 100, h: 260 }, { x: 420, w: 130, h: 200 }, { x: 550, w: 90, h: 320 },
-    { x: 640, w: 120, h: 220 }, { x: 760, w: 100, h: 280 }, { x: 860, w: 140, h: 200 },
+  const xs = [130, 278, 426, 574, 722, 870];
+  return [
+    shape('flag', 'M 500 170 L 500 60 L 610 95 L 500 130 Z'),
+    ...xs.slice(0, 5).map((x, i) => shape(`wall${i}`, `M ${x} 470 L ${xs[i + 1]} 470 L ${xs[i + 1]} 860 L ${x} 860 Z`)),
+    ...xs.slice(0, 5).map((x, i) => {
+      const [a, b] = [x + (x - 500) * 0.12, xs[i + 1] + (xs[i + 1] - 500) * 0.12];
+      return shape(`roof${i}`, `M 500 165 Q ${500 + (a - 500) * 0.45} 330 ${a} 450 L ${b} 450 Q ${500 + (b - 500) * 0.45} 330 500 165 Z`);
+    }),
+    ...Array.from({ length: 8 }, (_, i) => {
+      const x = 85.6 + i * 103.6;
+      return shape(`scallop${i}`, `M ${x} 450 L ${x + 103.6} 450 L ${x + 103.6} 480 A 51.8 51.8 0 0 1 ${x} 480 Z`);
+    }),
+    F('ball', circle(500, 165, 30)),
+    shape('door', 'M 390 860 C 400 740 440 650 500 600 C 560 650 600 740 610 860 Z'),
+    ...both('curtain', 'M 500 600 C 440 650 400 740 390 860 L 440 860 C 470 780 490 690 500 600 Z'),
+    lines('ground', 'M 50 862 L 950 862'),
   ];
-  buildings.forEach((b, i) => regions.push(F(`bldg${i}`, roundRect(b.x, 1000 - b.h, b.w, b.h, 4))));
-  buildings.forEach((b, i) => {
-    for (let y = 1025 - b.h; y < 960; y += 60) {
-      for (const x of [b.x + b.w * 0.3, b.x + b.w * 0.7]) {
-        regions.push(F(`win${i}_${x}_${y}`, roundRect(x - 12, y, 24, 30, 4)));
-      }
-    }
-  });
-  const burstAt = (cx: number, cy: number, r: number, p: string) => {
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      const tx = cx + Math.cos(a) * r;
-      const ty = cy + Math.sin(a) * r;
-      regions.push(L(`${p}Ray${i}`, line(cx, cy, tx, ty)));
-      regions.push(F(`${p}Dot${i}`, circle(tx, ty, 8)));
-    }
-    regions.push(I(`${p}Core`, circle(cx, cy, 10)));
-  };
-  burstAt(250, 240, 120, 'burstA');
-  burstAt(650, 180, 100, 'burstB');
-  burstAt(500, 400, 80, 'burstC');
-  const starPts: [number, number][] = [[80, 100], [920, 120], [50, 350], [960, 300], [150, 500]];
-  starPts.forEach(([x, y], i) => regions.push(F(`star${i}`, star(x, y, 12, 5, 5))));
-  return regions;
 }
 
 // ── 97. Quả cầu tuyết ─────────────────────────────────────────────────────────
 function snowGlobe(): Region[] {
-  const cx = 500;
-  const cy = 420;
-  const r = 340;
-  const regions: Region[] = [
-    F('dome', circle(cx, cy, r)),
-    L('domeShine', fromSvg(`M ${cx - r * 0.5} ${cy - r * 0.5} Q ${cx - r * 0.65} ${cy - r * 0.2} ${cx - r * 0.55} ${cy}`)),
-    F('groundInside', bowl(cx, cy + r * 0.55, r * 0.9, r * 0.35)),
-    F('house', roundRect(cx - 90, cy + 40, 120, 100, 6)),
-    F('houseRoof', polygon([[cx - 100, cy + 40], [cx - 30, cy - 20], [cx + 40, cy + 40]])),
-    F('houseDoor', roundRect(cx - 55, cy + 90, 30, 50, 6)),
-    F('houseWin', roundRect(cx - 5, cy + 70, 30, 30, 4)),
-    F('treeLeaf1', polygon([[cx + 100, cy + 110], [cx + 150, cy + 10], [cx + 200, cy + 110]])),
-    F('treeLeaf2', polygon([[cx + 110, cy + 60], [cx + 150, cy - 30], [cx + 190, cy + 60]])),
-    F('treeTrunk', roundRect(cx + 138, cy + 110, 24, 30, 4)),
-    F('snowBottom', circle(cx - 160, cy + 130, 40)),
-    F('snowTop', circle(cx - 160, cy + 70, 26)),
-    I('snowEyeL', circle(cx - 168, cy + 64, 3)),
-    I('snowEyeR', circle(cx - 152, cy + 64, 3)),
-    F('snowHat', roundRect(cx - 178, cy + 32, 36, 16, 3)),
+  return [
+    F('dome', circle(500, 420, 350)),
+    shape('snow', 'M 175 550 Q 340 500 500 560 Q 660 510 825 550 C 790 680 660 770 500 770 C 340 770 210 680 175 550 Z'),
+    F('trunk', roundRect(642, 575, 46, 60, 8)),
+    shape('treeA', 'M 665 400 L 775 590 Q 665 620 555 590 Z'),
+    shape('treeB', 'M 665 310 L 755 470 Q 665 500 575 470 Z'),
+    F('treeStar', star(665, 295, 42, 20)),
+    F('manBody', circle(380, 565, 105)),
+    F('manHead', circle(380, 405, 78)),
+    shape('hat', 'M 325 345 L 332 255 Q 380 240 428 255 L 435 345 Z'),
+    F('brim', roundRect(295, 330, 170, 32, 16)),
+    eye('eyeL', 354, 400, 11),
+    eye('eyeR', 406, 400, 11),
+    smile(380, 428, 20),
+    F('btnA', circle(380, 535, 13)),
+    F('btnB', circle(380, 585, 13)),
+    ...[[240, 300], [510, 170], [330, 170], [520, 330], [790, 400], [250, 450]].map(([x, y], i) => F(`flake${i}`, circle(x, y, 17))),
+    shape('base', 'M 270 740 L 730 740 L 790 900 Q 500 940 210 900 Z'),
+    F('heart', heart(500, 830, 42)),
+    ...twin('dot', 360, (x) => circle(x, 832, 22)),
   ];
-  for (let i = 0; i < 10; i++) {
-    const a = (i * Math.PI * 2) / 10;
-    const fr = 120 + (i % 3) * 60;
-    const x = cx + Math.cos(a) * fr;
-    const y = cy - 60 + Math.sin(a) * fr * 0.6;
-    regions.push(
-      L(
-        `flake${i}`,
-        fromSvg(
-          `M ${x - 10} ${y} L ${x + 10} ${y} M ${x} ${y - 10} L ${x} ${y + 10} ` +
-            `M ${x - 7} ${y - 7} L ${x + 7} ${y + 7} M ${x - 7} ${y + 7} L ${x + 7} ${y - 7}`,
-        ),
-      ),
-    );
-  }
-  regions.push(F('base', roundRect(cx - 200, cy + r - 20, 400, 120, 24)));
-  for (let i = 0; i < 8; i++) {
-    regions.push(F(`gem${i}`, circle(cx - 160 + i * 46, cy + r + 40, 14)));
-  }
-  return regions;
-}
-
-// ── 98. Bắt mộng ──────────────────────────────────────────────────────────────
-function dreamcatcher(): Region[] {
-  const cx = 500;
-  const cy = 320;
-  const r = 260;
-  const regions: Region[] = [F('ringOuter', ring(cx, cy, r, r - 24))];
-  for (let i = 0; i < 16; i++) {
-    const a = (i * Math.PI) / 8;
-    regions.push(F(`bead${i}`, circle(cx + Math.cos(a) * (r - 12), cy + Math.sin(a) * (r - 12), 10)));
-  }
-  const webPts = 12;
-  const innerR = r - 40;
-  const pts: [number, number][] = Array.from({ length: webPts }, (_, i) => {
-    const a = (i * Math.PI * 2) / webPts;
-    return [cx + Math.cos(a) * innerR, cy + Math.sin(a) * innerR];
-  });
-  for (let i = 0; i < webPts; i++) {
-    const [x1, y1] = pts[i];
-    const [x2, y2] = pts[(i + 5) % webPts];
-    regions.push(L(`web${i}`, line(x1, y1, x2, y2)));
-  }
-  regions.push(F('webCenter', circle(cx, cy, 26)));
-  const strings = [-140, -60, 0, 60, 140];
-  strings.forEach((dx, i) => {
-    const x = cx + dx;
-    const y0 = cy + r;
-    const y1 = y0 + 160 + Math.abs(dx) * 0.4;
-    regions.push(
-      L(`string${i}`, line(x, y0, x, y1)),
-      F(`bead2_${i}`, circle(x, y0 + 30, 10)),
-      F(`feather${i}`, drop(x, y1 + 50, 26, 60)),
-      L(`featherVein${i}`, line(x, y1 + 10, x, y1 + 100)),
-    );
-  });
-  return regions;
 }
 
 // ── 99. Nhà búp bê ────────────────────────────────────────────────────────────
@@ -2315,50 +2317,25 @@ function dollhouse(): Region[] {
 
 // ── 100. Bể cá cảnh ───────────────────────────────────────────────────────────
 function aquarium(): Region[] {
-  const regions: Region[] = [
-    F('tankFrame', roundRect(60, 100, 880, 760, 20)),
-    F('waterLine', roundRect(80, 140, 840, 40, 6)),
-    F('gravelBase', fromSvg('M 80 800 Q 300 760 500 800 T 920 800 L 920 840 L 80 840 Z')),
+  const fishAt = (p: string, x: number, y: number, s: number, flip: boolean): Region[] => [
+    shape(`${p}Tail`, place('M 75 0 C 110 -65 150 -70 165 -55 C 145 -20 145 20 165 55 C 150 70 110 65 75 0 Z', x, y, s, flip)),
+    shape(`${p}Fin`, place('M -30 -60 C -10 -110 45 -105 60 -45 Z', x, y, s, flip)),
+    shape(`${p}Body`, place('M -110 0 C -85 -90 40 -100 90 0 C 40 100 -85 90 -110 0 Z', x, y, s, flip)),
+    lines(`${p}Lines`, place('M -20 -68 Q 15 0 -20 68 M 30 -56 Q 55 0 30 56 M -100 22 Q -80 34 -64 20', x, y, s, flip)),
+    eye(`${p}Eye`, x + (flip ? 62 : -62) * s, y - 14 * s, 13 * s),
   ];
-  for (let i = 0; i < 14; i++) {
-    const x = 100 + i * 60;
-    regions.push(F(`pebble${i}`, ellipse(x, 815 + (i % 3) * 6, 16, 10)));
-  }
-  regions.push(
-    F('castleBase', roundRect(700, 660, 180, 140, 8)),
-    F('castleTowerL', roundRect(690, 600, 50, 80, 4)),
-    F('castleTowerR', roundRect(840, 600, 50, 80, 4)),
-    F('castleRoofL', polygon([[685, 600], [715, 560], [745, 600]])),
-    F('castleRoofR', polygon([[835, 600], [865, 560], [895, 600]])),
-    F('castleDoor', fromSvg('M 760 800 L 760 740 Q 790 710 820 740 L 820 800 Z')),
-    F('castleWinL', circle(715, 630, 12)),
-    F('castleWinR', circle(865, 630, 12)),
-  );
-  const plantAt = (x: number, p: string, fronds: number) => {
-    for (let i = 0; i < fronds; i++) {
-      const t = i - (fronds - 1) / 2;
-      regions.push(L(`${p}${i}`, fromSvg(`M ${x} 800 Q ${x + t * 22} 640 ${x + t * 10} 480`)));
-    }
-  };
-  plantAt(150, 'plantA', 5);
-  plantAt(600, 'plantB', 4);
-  for (let i = 0; i < 10; i++) {
-    const x = 480 + (i % 3) * 20 - 20;
-    const y = 780 - i * 60;
-    regions.push(F(`bubble${i}`, circle(x, y, 8 + (i % 3))));
-  }
-  const fishAt = (x: number, y: number, s: number, dir: number, p: string) => {
-    regions.push(
-      F(`${p}Body`, ellipse(x, y, s, s * 0.6)),
-      F(`${p}Tail`, polygon([[x + dir * s, y], [x + dir * s * 1.7, y - s * 0.5], [x + dir * s * 1.7, y + s * 0.5]])),
-      I(`${p}Eye`, circle(x - dir * s * 0.5, y - s * 0.15, s * 0.12)),
-    );
-  };
-  fishAt(250, 260, 44, 1, 'fishA');
-  fishAt(420, 360, 34, -1, 'fishB');
-  fishAt(650, 240, 38, 1, 'fishC');
-  fishAt(780, 400, 30, -1, 'fishD');
-  return regions;
+  return [
+    shape('bowl', 'M 270 170 C 60 270 30 680 260 880 L 740 880 C 970 680 940 270 730 170 Z'),
+    lines('water', 'M 158 300 Q 215 270 272 300 T 386 300 T 500 300 T 614 300 T 728 300 T 842 300'),
+    shape('weedA', 'M 215 800 C 160 700 250 640 205 540 C 275 590 290 700 270 800 Z'),
+    shape('weedB', 'M 740 800 C 700 720 790 660 760 570 C 820 620 830 720 795 800 Z'),
+    shape('sand', 'M 178 790 Q 330 740 500 785 Q 670 740 822 790 Q 785 840 740 880 L 260 880 Q 215 840 178 790 Z'),
+    F('rim', roundRect(240, 130, 520, 56, 28)),
+    ...fishAt('big', 440, 460, 1.25, false),
+    ...fishAt('small', 590, 660, 0.85, true),
+    F('shell', star(400, 825, 42, 21)),
+    ...[[240, 430, 22], [700, 390, 26], [745, 480, 16], [330, 620, 18]].map(([x, y, r], i) => F(`bubble${i}`, circle(x, y, r))),
+  ];
 }
 
 export const PAGES: ColoringPage[] = [
@@ -2457,9 +2434,7 @@ export const PAGES: ColoringPage[] = [
   { id: 'ferrisWheel', title: 'Vòng đu quay', emoji: '🎡', build: ferrisWheel },
   { id: 'flowerMeadow', title: 'Cánh đồng hoa', emoji: '🌷', build: flowerMeadow },
   { id: 'circusTent', title: 'Rạp xiếc', emoji: '🎪', build: circusTent },
-  { id: 'fireworksNight', title: 'Pháo hoa đêm hội', emoji: '🎆', build: fireworksNight },
   { id: 'snowGlobe', title: 'Quả cầu tuyết', emoji: '🔮', build: snowGlobe },
-  { id: 'dreamcatcher', title: 'Bắt mộng', emoji: '🪶', build: dreamcatcher },
   { id: 'dollhouse', title: 'Nhà búp bê', emoji: '🏡', build: dollhouse },
   { id: 'aquarium', title: 'Bể cá cảnh', emoji: '🐡', build: aquarium },
   ...MORE_PAGES,

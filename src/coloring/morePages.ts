@@ -688,50 +688,6 @@ function rainbowFish(): Region[] {
   return out;
 }
 
-// ── Cú mèo đêm trăng ─────────────────────────────────────────────────────────
-function owlNight(): Region[] {
-  const out: Region[] = [
-    F('moon', circle(220, 210, 140)),
-    F('branch', fromSvg('M 0 760 Q 300 720 600 760 Q 800 790 1000 740 L 1000 790 Q 800 840 600 810 Q 300 770 0 810 Z')),
-    F('twig', fromSvg('M 780 770 Q 850 700 900 690 L 905 705 Q 860 720 800 785 Z')),
-    // body + belly
-    F('body', fromSvg('M 500 360 C 700 360 690 760 500 770 C 310 760 300 360 500 360 Z')),
-    F('belly', ellipse(500, 620, 95, 135)),
-    // ear tufts
-    F('earL', polygon([[395, 400], [380, 300], [450, 370]])),
-    F('earR', polygon([[605, 400], [620, 300], [550, 370]])),
-    // wings
-    F('wingL', fromSvg('M 390 480 Q 340 600 400 720 Q 430 600 390 480 Z')),
-    F('wingR', fromSvg('M 610 480 Q 660 600 600 720 Q 570 600 610 480 Z')),
-    // eyes
-    F('eyeRingL', circle(444, 450, 56)),
-    F('eyeRingR', circle(556, 450, 56)),
-    F('eyeL', circle(445, 450, 34)),
-    F('eyeR', circle(555, 450, 34)),
-    I('pupilL', circle(450, 455, 15)),
-    I('pupilR', circle(550, 455, 15)),
-    F('beak', polygon([[485, 505], [515, 505], [500, 540]])),
-    // feet on the branch
-    F('footL', fromSvg('M 450 765 l -14 22 l 14 -6 l 0 10 l 10 -10 l 10 8 l -4 -24 Z')),
-    F('footR', fromSvg('M 530 765 l -14 22 l 14 -6 l 0 10 l 10 -10 l 10 8 l -4 -24 Z')),
-  ];
-  // feather scallops on the belly
-  for (let row = 0; row < 4; row++) {
-    const y = 545 + row * 45;
-    const n = row === 0 || row === 3 ? 3 : 4;
-    for (let i = 0; i < n; i++) {
-      const x = 500 - (n * 40) / 2 + i * 40;
-      out.push(F(`feather${row}${i}`, fromSvg(`M ${x} ${y} Q ${x + 20} ${y + 32} ${x + 40} ${y} Z`)));
-    }
-  }
-  // leaves on the branch
-  const leaves: [number, number, number][] = [[150, 735, -2.2], [230, 745, -1.0], [760, 790, 1.2], [880, 760, -1.9], [940, 700, -0.6]];
-  leaves.forEach(([x, y, a], i) => out.push(F(`leaf${i}`, petalAt(x, y, a, 70, 24))));
-  const stars: [number, number, number][] = [[450, 90, 22], [640, 200, 16], [100, 450, 20], [880, 120, 22], [920, 400, 18], [820, 560, 14], [260, 520, 16]];
-  stars.forEach(([x, y, r], i) => out.push(F(`star${i}`, star(x, y, r, r * 0.45))));
-  return out;
-}
-
 export const MORE_PAGES: ColoringPage[] = [
   { id: 'hotAirBalloons', title: 'Khinh khí cầu', emoji: '🎈', build: hotAirBalloons },
   { id: 'birthdayCake', title: 'Bánh sinh nhật', emoji: '🎂', build: birthdayCake },
@@ -744,5 +700,4 @@ export const MORE_PAGES: ColoringPage[] = [
   { id: 'farm', title: 'Nông trại', emoji: '🐔', build: farm },
   { id: 'lotusMandala', title: 'Mạn đà la hoa sen', emoji: '🪷', build: lotusMandala },
   { id: 'rainbowFish', title: 'Cá vảy cầu vồng', emoji: '🐠', build: rainbowFish },
-  { id: 'owlNight', title: 'Cú mèo đêm trăng', emoji: '🦉', build: owlNight },
 ];

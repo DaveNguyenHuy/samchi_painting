@@ -93,14 +93,6 @@ export function ring(cx: number, cy: number, ro: number, ri: number): SkPath {
   );
 }
 
-/** A half-disc bowl – flat top at y, rounded bottom. */
-export function bowl(cx: number, y: number, rx: number, depth: number): SkPath {
-  return fromSvg(
-    `M ${cx - rx} ${y} Q ${cx - rx} ${y + depth} ${cx} ${y + depth} ` +
-      `Q ${cx + rx} ${y + depth} ${cx + rx} ${y} Z`,
-  );
-}
-
 /** Rounded triangle-ish ear / petal pointing along `angle` from (cx,cy). */
 export function petalAt(
   cx: number,
@@ -178,16 +170,9 @@ export function fluffy(cx: number, cy: number, rx: number, ry: number, n: number
   return fromSvg(`${d} Z`);
 }
 
-/** Solid eye with a round highlight left blank. */
-export function shinyEye(cx: number, cy: number, rx: number, ry = rx * 1.2): SkPath {
-  const h = rx * 0.36;
-  const hx = cx + rx * 0.28;
-  const hy = cy - ry * 0.38;
-  return fromSvg(
-    `M ${cx - rx} ${cy} A ${rx} ${ry} 0 1 1 ${cx + rx} ${cy} A ${rx} ${ry} 0 1 1 ${cx - rx} ${cy} Z ` +
-      `M ${hx - h} ${hy} A ${h} ${h} 0 1 0 ${hx + h} ${hy} A ${h} ${h} 0 1 0 ${hx - h} ${hy} Z`,
-  );
-}
+/** Round highlight for an eye of radius `rx` × `ry`. */
+export const eyeShine = (cx: number, cy: number, rx: number, ry: number): SkPath =>
+  circle(cx + rx * 0.28, cy - ry * 0.38, rx * 0.36);
 
 /** Four-pointed twinkle. */
 export function sparkle(cx: number, cy: number, r: number): SkPath {
@@ -203,4 +188,16 @@ export function place(d: string, x: number, y: number, s: number, flip = false):
   let i = 0;
   const src = flip ? mirrorSvg(d, 0) : d;
   return src.replace(/-?\d+(\.\d+)?/g, (n) => String(r1((i++ % 2 === 0 ? x : y) + Number(n) * s)));
+}
+
+/** Rounded petal / feather pointing along `angle`, from radius `r0` out to `len`, `w` half-wide. */
+export function plume(cx: number, cy: number, angle: number, r0: number, len: number, w: number): SkPath {
+  const c = Math.cos(angle);
+  const n = Math.sin(angle);
+  const at = (r: number, o: number) => `${r1(cx + c * r - n * o)} ${r1(cy + n * r + c * o)}`;
+  const mid = r0 + (len - r0) * 0.55;
+  return fromSvg(
+    `M ${at(r0, -w * 0.3)} C ${at(mid, -w * 1.15)} ${at(len, -w * 1.05)} ${at(len, 0)} ` +
+      `C ${at(len, w * 1.05)} ${at(mid, w * 1.15)} ${at(r0, w * 0.3)} Z`,
+  );
 }

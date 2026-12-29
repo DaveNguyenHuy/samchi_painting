@@ -8,7 +8,7 @@ Icon app = ảnh hai bé (`assets/logo.png`).
 - **Vẽ tự do** – bút chì / cọ / tẩy, thanh trượt 10 mức cỡ nét, bảng 12 màu, undo/redo, xoá hết, lưu.
   Độ dày nét cố định theo mức đã chọn (dùng lực nhấn nếu bút có báo `stylusData.pressure`).
   Tự lưu bản vẽ, mở lại là còn.
-- **Tô màu tranh** – 112 bức tranh nét vẽ sẵn (thú, xe, đồ ăn, thiên nhiên, cổ tích…).
+- **Tô màu tranh** – 109 bức tranh nét vẽ sẵn (thú, xe, đồ ăn, thiên nhiên, cổ tích…).
   **Tô màu tự do bằng cọ** đè lên hình nét (nét đen luôn hiện ở trên, tô trong khung hình).
   Các nét nằm phía sau hình khép kín được che trong cả tranh và thumbnail, không xoá màu đã tô.
   Cọ / tẩy / thanh trượt 10 mức cỡ nét / bảng màu. Nút ▦ mở lưới thumbnail chọn tranh, 🎲 bốc ngẫu nhiên.
@@ -26,14 +26,14 @@ Tranh lưu trong bộ nhớ app (`Paths.document/artwork/`) và có thể xuất
 
 ### Yarn trên máy này
 
-Shim `yarn` của asdf bị hỏng ("No version is set"). Dùng corepack:
+Repo kèm sẵn Yarn 4.10.3 (`.yarn/releases`, khai báo ở `yarnPath` trong `.yarnrc.yml`),
+nên bản Yarn 1.22 toàn cục sẽ tự chuyển sang đúng bản:
 
 ```bash
-corepack yarn@4.10.3 install
+yarn install
 ```
 
-Muốn gõ `yarn` trơn tru: `asdf plugin remove yarn && corepack enable`
-→ sau đó `yarn` tự dùng phiên bản trong `packageManager` của package.json.
+Không có lệnh `yarn`? Dùng `node .yarn/releases/yarn-4.10.3.cjs install`.
 
 ### Simulator
 

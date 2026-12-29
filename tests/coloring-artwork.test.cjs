@@ -12,7 +12,7 @@ const compiled = ts.transpileModule(source, {
 const element = (type, props, key) => ({ type, props, key });
 const dependencies = {
   react: { Fragment: 'Fragment', useMemo: (build) => build() },
-  'react/jsx-runtime': { jsx: element, jsxs: element },
+  'react/jsx-runtime': { Fragment: 'Fragment', jsx: element, jsxs: element },
   'react-native-skia': {
     Group: 'Group',
     Path: 'Path',
@@ -56,5 +56,16 @@ test('only closed fill paths erase previous artwork inside an isolated layer', (
   assert.equal(children[5][0].props.blendMode, 'dstOut');
   assert.equal(children[6][0], false);
   assert.equal(children[3][1].props.strokeWidth, 7);
-  assert.equal(children[4][1].props.style, undefined);
+  assert.equal(children[4][1].props.children[0].props.style, undefined);
+});
+
+test('eye highlights are painted white over the ink', () => {
+  const shine = { toCmds: () => [] };
+  const regions = [{ ...region('eye', 'ink', [[0, 0, 0], [5]]), shine }, region('dot', 'ink', [[0, 0, 0], [5]])];
+  const artwork = testExports.ColoringArtwork({ regions, color: '#123456', lineWidth: 7, outlineWidth: 6 });
+  const [eye, dot] = artwork.props.children.map((fragment) => fragment.props.children[1].props.children);
+  assert.equal(eye[0].props.color, '#123456');
+  assert.equal(eye[1].props.path, shine);
+  assert.equal(eye[1].props.color, '#FFFFFF');
+  assert.ok(!dot[1]);
 });
