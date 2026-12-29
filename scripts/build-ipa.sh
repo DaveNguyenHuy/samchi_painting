@@ -24,7 +24,8 @@ npx expo prebuild -p ios --clean
 
 cd ios
 # prebuild names the Xcode project after expo.name, which changes per family.
-SCHEME="$(basename "$(ls -d ./*.xcworkspace | head -1)" .xcworkspace)"
+# Swift Package Manager build (ios.useCocoaPods = false) → no .xcworkspace.
+SCHEME="$(basename "$(ls -d ./*.xcodeproj | head -1)" .xcodeproj)"
 echo "▸ scheme: ${SCHEME}"
 
 ARCHIVE="build/${SCHEME}.xcarchive"
@@ -33,7 +34,7 @@ rm -rf "${ARCHIVE}" "build/Payload" "build/${IPA}"
 
 echo "▸ 2/4  Archiving Release (unsigned)…  (~10 min the first time)"
 xcodebuild \
-  -workspace "${SCHEME}.xcworkspace" \
+  -project "${SCHEME}.xcodeproj" \
   -scheme "${SCHEME}" \
   -configuration Release \
   -sdk iphoneos \

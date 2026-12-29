@@ -12,6 +12,7 @@
     ],
     "ios": {
       "supportsTablet": true,
+      "useCocoaPods": false,
       "requireFullScreen": true,
       "bundleIdentifier": "com.davenguyenhuy.vecungchisam",
       "infoPlist": {
