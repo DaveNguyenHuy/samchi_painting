@@ -8,9 +8,8 @@ Icon app = ảnh hai bé (`assets/logo.png`).
 - **Vẽ tự do** – bút chì / cọ / tẩy, thanh trượt 10 mức cỡ nét, bảng 12 màu, undo/redo, xoá hết, lưu.
   Độ dày nét cố định theo mức đã chọn (dùng lực nhấn nếu bút có báo `stylusData.pressure`).
   Tự lưu bản vẽ, mở lại là còn.
-- **Tô màu tranh** – 109 bức tranh nét vẽ sẵn (thú, xe, đồ ăn, thiên nhiên, cổ tích…).
+- **Tô màu tranh** – 132 bức tranh nét vẽ sẵn, chia 11 nhóm (thú, xe, đồ ăn, thiên nhiên, cổ tích…).
   **Tô màu tự do bằng cọ** đè lên hình nét (nét đen luôn hiện ở trên, tô trong khung hình).
-  Các nét nằm phía sau hình khép kín được che trong cả tranh và thumbnail, không xoá màu đã tô.
   Cọ / tẩy / thanh trượt 10 mức cỡ nét / bảng màu. Nút ▦ mở lưới thumbnail chọn tranh, 🎲 bốc ngẫu nhiên.
   Undo/redo, "Tô lại" xoá hết.
   **Tự lưu**: nét cọ theo từng bức + nhớ bức đang tô dở → mở lại là tô tiếp đúng chỗ.
@@ -80,7 +79,7 @@ app/                 expo-router (index, draw, color, gallery, _layout)
 src/screens/         UI từng màn
 src/components/       DrawSurface, BrushSlider, VerticalPalette, PagePicker, Toast, ...
 src/hooks/           useDrawing.ts (state machine nét vẽ)
-src/coloring/         pages.ts + morePages.ts (tranh dựng lazy) + shapes.ts (helper hình)
+src/coloring/         tracedPages.ts (danh sách tranh) + traced.json (nét vector) + groups.ts (nhóm)
 src/lib/             stroke.ts, gallery.ts, artStore.ts (lưu nét), sfx.ts
 assets/sfx/          pop.wav, saved.wav
 scripts/build-ipa.sh build .ipa production
@@ -95,4 +94,4 @@ scripts/build-ipa.sh build .ipa production
 - Độ dày nét cố định theo mức trên thanh trượt (bút TQ bên thứ 3 hầu như không gửi
   `stylusData.pressure`; nếu có thì code tự dùng lực nhấn thay cho mức cố định).
 - 30 hình tô màu mới (#31–60) dựng "mù" (không xem trực tiếp được) — mở lưới ▦ để soi,
-  bức nào xấu báo lại để chỉnh path trong `src/coloring/pages.ts`.
+  bức nào xấu báo lại để vẽ lại nét trong `src/coloring/traced.json`.

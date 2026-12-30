@@ -1,14 +1,16 @@
-import { useMemo } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Canvas, Group } from 'react-native-skia';
 import { ColoringArtwork } from './ColoringArtwork';
 import { RailButton } from './RailButton';
 import { COLORS } from '../theme';
 import { PAGES, regionsFor, type ColoringPage } from '../coloring/pages';
+import { groupOf, PAGE_GROUPS } from '../coloring/groups';
 import { PAGE_SIZE } from '../coloring/shapes';
 
-const THUMB = 128;
+const THUMB = 160;
+const INDEX_BY_ID = new Map(PAGES.map((p, i) => [p.id, i]));
 
 function PageThumb({ page }: { page: ColoringPage }) {
   const regions = useMemo(() => regionsFor(page), [page]);
@@ -30,6 +32,19 @@ type Props = {
 };
 
 export function PagePicker({ visible, currentIndex, onPick, onClose }: Props) {
+  const currentId = PAGES[currentIndex].id;
+  const [group, setGroup] = useState(() => groupOf(currentId));
+
+  // Always open on the group of the picture being coloured.
+  useEffect(() => {
+    if (visible) setGroup(groupOf(currentId));
+  }, [visible, currentId]);
+
+  const pages = useMemo(
+    () => group.pages.flatMap((id) => PAGES[INDEX_BY_ID.get(id) ?? -1] ?? []),
+    [group],
+  );
+
   return (
     <Modal
       visible={visible}
@@ -43,31 +58,57 @@ export function PagePicker({ visible, currentIndex, onPick, onClose }: Props) {
           <Text style={styles.title}>Chọn tranh để tô 🎨</Text>
           <RailButton icon="close" onPress={onClose} />
         </View>
-        <FlatList
-          data={PAGES}
-          keyExtractor={(p) => p.id}
-          numColumns={5}
-          contentContainerStyle={styles.grid}
-          columnWrapperStyle={styles.row}
-          initialNumToRender={15}
-          windowSize={7}
-          renderItem={({ item, index }) => (
-            <Pressable
-              style={[styles.tile, index === currentIndex && styles.tileOn]}
-              onPress={() => {
-                onPick(index);
-                onClose();
-              }}
-            >
-              <View style={styles.thumbBox}>
-                <PageThumb page={item} />
-              </View>
-              <Text style={styles.name} numberOfLines={1}>
-                {item.emoji} {item.title}
-              </Text>
-            </Pressable>
-          )}
-        />
+        <View style={styles.body}>
+          <ScrollView
+            style={styles.groups}
+            contentContainerStyle={styles.groupList}
+            showsVerticalScrollIndicator={false}
+          >
+            {PAGE_GROUPS.map((g) => {
+              const on = g.id === group.id;
+              return (
+                <Pressable
+                  key={g.id}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                  style={[styles.group, on && styles.groupOn]}
+                  onPress={() => setGroup(g)}
+                >
+                  <Text style={styles.groupEmoji}>{g.emoji}</Text>
+                  <Text style={[styles.groupName, on && styles.groupNameOn]} numberOfLines={1}>
+                    {g.title}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <FlatList
+            key={group.id}
+            style={styles.pages}
+            data={pages}
+            keyExtractor={(p) => p.id}
+            numColumns={4}
+            contentContainerStyle={styles.grid}
+            columnWrapperStyle={styles.row}
+            initialNumToRender={12}
+            renderItem={({ item }) => (
+              <Pressable
+                style={[styles.tile, item.id === currentId && styles.tileOn]}
+                onPress={() => {
+                  onPick(INDEX_BY_ID.get(item.id) ?? 0);
+                  onClose();
+                }}
+              >
+                <View style={styles.thumbBox}>
+                  <PageThumb page={item} />
+                </View>
+                <Text style={styles.name} numberOfLines={1}>
+                  {item.emoji} {item.title}
+                </Text>
+              </Pressable>
+            )}
+          />
+        </View>
       </SafeAreaView>
     </Modal>
   );
@@ -82,12 +123,28 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   title: { fontSize: 26, fontWeight: '800', color: COLORS.ink },
+  body: { flex: 1, flexDirection: 'row', gap: 16 },
+  groups: { width: 176, flexGrow: 0 },
+  groupList: { gap: 6, paddingBottom: 24 },
+  group: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 52,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+  },
+  groupOn: { backgroundColor: COLORS.coloring },
+  groupEmoji: { fontSize: 26 },
+  groupName: { flex: 1, fontSize: 16, fontWeight: '700', color: COLORS.inkSoft },
+  groupNameOn: { color: COLORS.coloringInk },
+  pages: { flex: 1 },
   grid: { paddingBottom: 24 },
   row: { gap: 12, marginBottom: 12 },
   tile: {
     flexBasis: 0,
     flexGrow: 1,
-    maxWidth: '19%',
+    maxWidth: '24%',
     borderRadius: 18,
     backgroundColor: COLORS.card,
     borderWidth: 3,
@@ -103,5 +160,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  name: { fontSize: 12, fontWeight: '700', color: COLORS.inkSoft },
+  name: { fontSize: 14, fontWeight: '700', color: COLORS.inkSoft },
 });
